@@ -12,6 +12,8 @@ PrivilegesRequired=lowest
 DefaultDirName={autopf}\PokeMMO Breeder
 DisableProgramGroupPage=yes
 DisableDirPage=yes
+; One page with an Install button, as the instructions say.
+DisableReadyPage=yes
 SetupIconFile=icon.ico
 UninstallDisplayIcon={app}\Breeder.exe
 OutputDir=..\dist
@@ -19,6 +21,8 @@ OutputBaseFilename=PokeMMO-Breeder-Windows
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+WizardImageFile=windows-side.bmp,windows-side-2x.bmp
+WizardSmallImageFile=windows-corner.bmp,windows-corner-2x.bmp
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 [InstallDelete]

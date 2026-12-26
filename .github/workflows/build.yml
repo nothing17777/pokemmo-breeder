@@ -40,6 +40,15 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
           & $iscc "/DVersion=$v" packaging\windows.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Click through the installer and take pictures of it
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Snap($n) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$pwd/$n.png") }
+          $w = New-Object -ComObject WScript.Shell
+          Start-Process dist/PokeMMO-Breeder-Windows.exe; Start-Sleep 8
+          $w.AppActivate("Setup - PokeMMO Breeder"); Start-Sleep 1; Snap "windows-installer-1"
+          $w.SendKeys("{ENTER}"); Start-Sleep 20; Snap "windows-installer-2"
+          Get-Process PokeMMO-Breeder-Windows* -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
       - name: Install it, open the real window and take a picture of it
         run: |
           Start-Process dist/PokeMMO-Breeder-Windows.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
@@ -65,7 +74,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: dist/PokeMMO-Breeder-Windows.exe, if-no-files-found: error }
       - uses: actions/upload-artifact@v4
-        with: { name: windows-picture, path: windows-window.png }
+        with: { name: windows-picture, path: "windows-*.png" }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [mac, windows]
