@@ -91,6 +91,11 @@ class Merge(unittest.TestCase):
         self.assertTrue(r["draft"]["hidden"])                                             # unlocked, though a normal ability is in use
         self.assertNotIn("ability", r["unsure"])
 
+    def test_nature_power_is_a_move(self):
+        extra = {"text": "Nature Power", "x": .3, "y": .76, "w": .2, "h": .04}
+        d = merge([shot(0, 0, panel() + [extra])], REF)[0][0]["draft"]
+        self.assertEqual((d["nature"], "Nature Power" in d["moves"]), ("Quiet", True))
+
     def test_stats_give_a_misread_away(self):
         for ivs, wrong in (("26/19/28/11/31/31", False), ("26/19/28/11/31/21", True)):
             boxes = panel("Lv. 66 Fearow $", ivs, "Sniper")

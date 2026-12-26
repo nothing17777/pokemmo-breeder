@@ -18,7 +18,7 @@ Go to **Releases** on the right of this page and download the file for your comp
 
 Nothing else to install. There's no account and nothing is uploaded: your list stays on your computer.
 
-**Mac only for now:** adding your Pokémon from a screen recording. On Windows you add them by hand.
+**To add your Pokémon,** record your screen while you click through your PC boxes, then drop the video into the app. On Windows, Win + Alt + R starts and stops a recording. If the app says Windows can't read text yet, add English (United States) under Settings, Time & language, Language & region.
 
 ## What it does
 
@@ -47,17 +47,19 @@ The planner never returns a plan that breaks these rules, but it can occasionall
 
 ## How accurate is scanning?
 
-Tested on recordings of six characters, 2,554 Pokémon. The first version got every detail right on 96.6% of them. Levels, natures, IVs and EVs were always right; the mistakes were moves, the Hidden Ability diamond, and three wrong shiny or Alpha marks. Those are fixed, but they were fixed using the same recordings, so other setups may still show some.
+Tested on a Mac with recordings of six characters, 2,554 Pokémon. The first version got every detail right on 96.6% of them. Levels, natures, IVs and EVs were always right; the mistakes were moves, the Hidden Ability diamond, and three wrong shiny or Alpha marks. Those are fixed, but they were fixed using the same recordings, so other setups may still show some.
+
+Windows uses a different text reader. Both get all 372 Pokémon in the sample recording right, but that recording was also used to fix them. Windows was only tested on that one recording, on GitHub's Windows computers, not on a home PC with PokeMMO.
 
 The app also works out each Pokémon's stats from what it read and marks the IVs if they don't match the game's numbers.
 
 ## Code
 
-`app/planner.py` search and odds · `app/overview.py` the What can I breed? search · `app/screenshot.py`, `app/recording.py`, `app/ocr.swift` import · `app/store.py` database · `app/server.py` web server · `web/` interface · `tools/build_reference.py` rebuilds `data/reference.json` · `site/` the website, with a demo that runs the same planner in the browser (`tools/build_demo.py`)
+`app/planner.py` search and odds · `app/overview.py` the What can I breed? search · `app/screenshot.py`, `app/recording.py`, `app/ocr.swift` (Mac), `app/windows/ocr.cs` (Windows) import · `app/store.py` database · `app/server.py` web server · `web/` interface · `tools/build_reference.py` rebuilds `data/reference.json` · `site/` the website, with a demo that runs the same planner in the browser (`tools/build_demo.py`)
 
-**Run it from the code:** `python3 -m app.server` (Python 3.9 or newer, nothing to pip install). On a Mac, importing also needs Apple's command line tools. Your list is then in `data/my-pokemon.db`.
+**Run it from the code:** `python3 -m app.server` (Python 3.9 or newer, nothing to pip install). Importing also needs Apple's command line tools on a Mac, or `dotnet build app/windows/ocr.csproj -c Release -o build/reader` on Windows. Your list is then in `data/my-pokemon.db`.
 
-**Build the app:** `pip install -r packaging/requirements.txt`, then `packaging/mac/build.sh 1.0.0` on a Mac or `python -m PyInstaller packaging/breeder.spec` on Windows, then `iscc packaging\windows.iss` ([Inno Setup](https://jrsoftware.org/isinfo.php)) for the installer. Pushing a tag like `v1.0.0` makes GitHub build every version and publish them.
+**Build the app:** `pip install -r packaging/requirements.txt`, then `packaging/mac/build.sh 1.0.0` on a Mac or, on Windows, the `dotnet build` line above and `python -m PyInstaller packaging/breeder.spec`, then `iscc packaging\windows.iss` ([Inno Setup](https://jrsoftware.org/isinfo.php)) for the installer. Pushing a tag like `v1.0.0` makes GitHub build every version and publish them.
 
 Tests: `python3 -m unittest discover tests` (set `SEED=n` for other random boxes)
 

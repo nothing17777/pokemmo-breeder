@@ -5,17 +5,19 @@ the screen asks you to check it before anything is saved.
 """
 import difflib
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from .places import PACKED, ROOT
+from .places import HIDDEN, PACKED, ROOT
 from .reference import NATURES, final_stats, key
 
-TOOL = ROOT / ("ocr" if PACKED else "build/ocr")
-READER = sys.platform == "darwin"       # it uses Apple's text recognition
+WINDOWS = os.name == "nt"
+TOOL = ROOT / (("reader/ocr.exe" if PACKED else "build/reader/ocr.exe") if WINDOWS else "ocr" if PACKED else "build/ocr")
+READER = "mac" if sys.platform == "darwin" else "windows" if WINDOWS and TOOL.exists() else False       # each uses the system's own text recognition
 
 
 GEM = 6      # light blue pixels next to the ability, per 100 of the text height squared
@@ -26,10 +28,10 @@ class ReadError(RuntimeError):
 
 
 def tool():
-    """Path of the Swift reader, built the first time it's needed."""
+    """Path of the reader. On a Mac it's built the first time it's needed."""
     if not READER:
-        raise ReadError("Reading recordings and screenshots only works on a Mac for now.")
-    if PACKED:
+        raise ReadError("Reading recordings needs a Mac or Windows. From the code on Windows, first run: dotnet build app/windows/ocr.csproj -c Release -o build/reader")
+    if PACKED or WINDOWS:
         return TOOL
     source = ROOT / "app" / "ocr.swift"
     if not TOOL.exists() or TOOL.stat().st_mtime < source.stat().st_mtime:
@@ -45,10 +47,10 @@ def tool():
 
 def read_text(image):
     exe = tool()
-    with tempfile.NamedTemporaryFile(suffix=".img") as fh:
-        fh.write(image)
-        fh.flush()
-        r = subprocess.run([str(exe), fh.name], capture_output=True, text=True, timeout=60)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "shot.img"
+        f.write_bytes(image)
+        r = subprocess.run([str(exe), str(f)], capture_output=True, text=True, timeout=60, **HIDDEN)
     if r.returncode:
         raise ReadError("That file isn't an image I can read.")
     return json.loads(r.stdout)
@@ -129,7 +131,7 @@ def parse(boxes, ref):
             v = six(text)
             if v and all(x <= 252 for x in v) and sum(v) <= 510:
                 draft["evs"] = v
-        elif k.startswith("nature"):
+        elif k.startswith("nature") and not after:        # "Nature Power" is a move
             draft["nature"], sure = match(re.sub(r"^\W*nature\W*", "", text, flags=re.I), NATURES)
             if sure < 1:
                 unsure.add("nature")
