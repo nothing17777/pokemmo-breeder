@@ -148,36 +148,53 @@ static class Program
                 int R, G, B; p.Rgb(x, y, out R, out G, out B);
                 if (x < x1 && Math.Max(R, Math.Max(G, B)) > 150) { all++; if (R > 150 && R - B > 60 && G > B + 25) gold++; }
                 if (B > 160 && G > 120 && B - R > 60 && G - R > 40) gem++;
-                if (b.Text.StartsWith("L") && x > x0 + 0.6 * (x1 - x0)) { if (R > 170 && R - G > 70 && B > G) b.Pink++; if (B > 170 && B - R > 70) b.Blue++; }
             }
+        // The gender sign after the name isn't read as text, and it's a little taller than the letters.
+        if (b.Text.StartsWith("L"))
+            for (int y = Math.Max(0, (int)(y0 - 0.3 * tall)); y < Math.Min(p.H, (int)(y1 + 0.3 * tall)); y++)
+                for (int x = Math.Max(0, (int)(x0 + 0.6 * (x1 - x0))); x < Math.Min(p.W, (int)(x1 + 3 * tall)); x++)
+                { int R, G, B; p.Rgb(x, y, out R, out G, out B); if (R > 170 && R - G > 70 && B > G) b.Pink++; if (B > 170 && B - R > 70) b.Blue++; }
         b.Gold = all > 0 ? gold * 100 / all : 0; b.Gem = (int)(gem * 100 / Math.Max(1, tall * tall));
         return b;
     }
 
-    /// Windows sometimes skips a whole line. The four moves have fixed places, so read any skipped one by itself.
-    static void Moves(Picture panel, List<Box> boxes)
+    /// Windows sometimes skips a label or a whole line. Every row has a fixed place, so put skipped labels
+    /// back and read any skipped value by itself.
+    static readonly string[] Labels = { "Stats:", "IVs:", "EVs:", "Nature:", "Ability:" };
+    static void Fill(Picture panel, List<Box> boxes)
     {
-        for (int row = 0; row < 4; row++)
+        Func<double, double, double, bool> any = (x0, x1, mid) => boxes.Any(b => b.X > x0 && b.X < x1 && Math.Abs(b.Y + b.H / 2 - mid) < 0.03);
+        for (int i = 0; i < Labels.Length; i++)
         {
-            double mid = 0.717 + 0.0775 * row;
-            if (boxes.Any(b => b.X > 0.19 && b.X < 0.4 && Math.Abs(b.Y + b.H / 2 - mid) < 0.03)) continue;
-            var q = new RectangleF((float)(0.205 * panel.W), (float)((mid - 0.036) * panel.H), (float)(0.55 * panel.W), (float)(0.072 * panel.H));
-            var strip = panel.Crop(q); if (strip == null) continue;
-            int bright = 0; for (int i = 0; i < strip.D.Length; i += 4) if (Math.Min(strip.D[i], Math.Min(strip.D[i + 1], strip.D[i + 2])) > 150) bright++;
-            if (bright < 0.004 * strip.W * strip.H) continue;        // fewer than four moves
-            // Text reading works better with empty space around the line.
-            var room = new Picture { W = strip.W + 2 * strip.H, H = strip.H * 3, D = new byte[(strip.W + 2 * strip.H) * strip.H * 12] };
-            for (int y = 0; y < strip.H; y++) Buffer.BlockCopy(strip.D, y * strip.W * 4, room.D, ((y + strip.H) * room.W + strip.H) * 4, strip.W * 4);
-            string text = "";
-            foreach (var tall in new[] { 100.0, 70.0, 140.0, 50.0 })
-            {
-                var got = Read(room, tall / (0.0775 * panel.H));
-                text = string.Join(" ", got.Where(b => b.H * room.H > 0.2 * strip.H).OrderBy(b => b.X).Select(b => b.Text));
-                if (text.Length > 2) break;
-            }
-            // Something is written there, so never pass over it in silence.
-            boxes.Add(new Box { Text = text.Length > 2 ? text : "unreadable", X = 0.24, Y = mid - 0.02, W = 0.3, H = 0.04 });
+            double mid = 0.143 + 0.0816 * i; var name = Labels[i].Substring(0, 3);
+            boxes.RemoveAll(b => b.X < 0.2 && b.X + b.W < 0.27 && Math.Abs(b.Y + b.H / 2 - mid) < 0.03 && !b.Text.StartsWith(name));
+            if (!any(-1, 0.2, mid)) boxes.Add(new Box { Text = Labels[i], X = i < 3 ? 0.09 : 0.05, Y = mid - 0.0175, W = i < 3 ? 0.1 : 0.16, H = 0.035 });
+            if (!any(0.24, 0.6, mid)) { var b = Strip(panel, 0.262, mid); if (b != null) boxes.Add(b); }
         }
+        for (int i = 0; i < 4; i++)
+        {
+            double mid = 0.712 + 0.0768 * i;
+            if (!any(0.19, 0.4, mid)) { var b = Strip(panel, 0.205, mid); if (b != null) boxes.Add(b); }
+        }
+    }
+    static Box Strip(Picture panel, double x, double mid)
+    {
+        var strip = panel.Crop(new RectangleF((float)(x * panel.W), (float)((mid - 0.036) * panel.H), (float)(0.62 * panel.W), (float)(0.072 * panel.H)));
+        if (strip == null) return null;
+        int bright = 0; for (int i = 0; i < strip.D.Length; i += 4) if (Math.Max(strip.D[i], Math.Max(strip.D[i + 1], strip.D[i + 2])) > 150) bright++;
+        if (bright < 0.004 * strip.W * strip.H) return null;        // nothing written there, like a missing fourth move
+        // Text reading works better with empty space around the line.
+        int edge = strip.H; var room = new Picture { W = strip.W + 2 * edge, H = strip.H + 2 * edge }; room.D = new byte[room.W * room.H * 4];
+        for (int i = 0; i < room.D.Length; i += 4) { room.D[i] = 28; room.D[i + 1] = 26; room.D[i + 2] = 24; }
+        for (int y = 0; y < strip.H; y++) Buffer.BlockCopy(strip.D, y * strip.W * 4, room.D, ((y + edge) * room.W + edge) * 4, strip.W * 4);
+        foreach (var tall in new[] { 100.0, 70.0, 140.0, 50.0 })
+        {
+            var got = Read(room, tall / (0.0775 * panel.H)).Where(b => b.H * room.H > 0.2 * strip.H).OrderBy(b => b.X).ToList();
+            var text = string.Join(" ", got.Select(b => b.Text));
+            if (text.Length > 2) return new Box { Text = text, X = x + 0.02, Y = mid - 0.0175, W = 0.3, H = 0.035, Gold = got.Max(b => b.Gold), Gem = got.Max(b => b.Gem) };
+        }
+        // Something is written there, so never pass over it in silence.
+        return new Box { Text = "unreadable", X = x + 0.02, Y = mid - 0.0175, W = 0.3, H = 0.035 };
     }
 
     static Layout FindLayout(Picture f)
@@ -321,7 +338,7 @@ static class Program
                 var boxes = s.Panel == null ? new List<Box>() : Read(s.Panel, fit);
                 // Stats, IVs and EVs should each give six numbers. If one doesn't, another size usually reads right.
                 if (boxes.Count > 5) foreach (var k in new[] { 1.35, 0.8, 1.7, 0.65 }) { if (Sixes(boxes) >= 3) break; var again = Read(s.Panel, fit * k); if (Sixes(again) > Sixes(boxes)) boxes = again; }
-                if (boxes.Count > 5) Moves(s.Panel, boxes);
+                if (boxes.Count > 5) Fill(s.Panel, boxes);
                 var title = s.Title == null ? "" : string.Join(" ", Read(s.Title, Math.Max(1, 60 / L.P)).Select(b => b.Text));
                 if (boxes.Count > 5 && s.Whole != null) using (var b = s.Whole.ToBitmap()) b.Save(Path.Combine(dir, i.ToString("00000", C) + ".png"), ImageFormat.Png);
                 Emit("{\"type\": \"shot\", \"i\": " + i + ", \"t0\": " + N(s.T0) + ", \"t1\": " + N(s.T1) + ", \"n\": " + s.N + ", \"cell\": " + s.Cell + ", \"occ\": " + Q(s.Occ) +
