@@ -29,6 +29,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r packaging/requirements.txt
+      - run: dotnet build app/windows/ocr.csproj -c Release -o build/reader
       - run: python -m PyInstaller --noconfirm packaging/breeder.spec
       - run: '& "dist/PokeMMO Breeder/breeder-worker.exe" --check'
       - name: Make the installer

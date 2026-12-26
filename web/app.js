@@ -344,7 +344,7 @@ function form(p = {}, o = {}) {
 
 /* ---------------------------------------------------------------- import */
 function importer() {
-  open_(`<div class="stack"><h2>Import from game</h2><p>Open your PC box and start a screen recording with <b>Cmd + Shift + 5</b>. Go through each Pokémon with the arrow keys or by clicking, at any pace that lets the panel on the left update. Then drop the video here. Screenshots of a single Pokémon work too.</p>
+  open_(`<div class="stack"><h2>Import from game</h2><p>Open your PC box and start a screen recording with ${state.reader === "windows" ? "<b>Win + Alt + R</b> (the same keys stop it, and the video is in Videos, Captures)" : "<b>Cmd + Shift + 5</b>"}. Go through each Pokémon with the arrow keys or by clicking, at any pace that lets the panel on the left update. Then drop the video here. Screenshots of a single Pokémon work too.</p>
    <label>Which account is this?<select id="i-acc">${options(state.accounts.map(a => [a.id, a.name]), filter.account || state.accounts[0].id)}</select></label>
    <div class="drop" id="drop"><p style="margin:0 auto 10px">Drop a recording or screenshots here</p><button class="btn go" id="choose">Choose files</button><input type="file" id="file" accept="video/*,image/*,.mov,.mp4" multiple hidden></div>
    <p class="small muted">Everything is read on this Mac. Reading isn't perfect, so you check the results before they're saved, and you can edit any Pokémon later under My Pokémon.</p><p class="error" id="err"></p><button class="btn" data-close>Cancel</button></div>`);

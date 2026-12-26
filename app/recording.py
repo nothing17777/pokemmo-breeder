@@ -16,7 +16,7 @@ import threading
 import uuid
 from pathlib import Path
 
-from . import screenshot
+from . import places, screenshot
 from .reference import LOOKALIKE
 
 JOBS = {}
@@ -142,7 +142,7 @@ class Job:
             shots = []
             with tempfile.TemporaryFile("w+") as err:
                 p = subprocess.Popen([str(screenshot.tool()), "--video", str(self.video), str(self.dir)],
-                                     stdout=subprocess.PIPE, stderr=err, text=True)
+                                     stdout=subprocess.PIPE, stderr=err, text=True, **places.HIDDEN)
                 for line in p.stdout:
                     d = json.loads(line)
                     if d["type"] == "progress":

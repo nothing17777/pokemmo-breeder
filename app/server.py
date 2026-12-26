@@ -90,13 +90,13 @@ class App(BaseHTTPRequestHandler):
     def do_POST(self):
         size = int(self.headers.get("Content-Length") or 0)
         if self.path == "/api/read-recording" and self.local() and 0 < size <= VIDEO_LIMIT:
-            with tempfile.NamedTemporaryFile(suffix=".mov", delete=False) as fh:
-                while size:
-                    chunk = self.rfile.read(min(size, 1 << 20))
-                    if not chunk:
-                        break
+            chunk = self.rfile.read(min(size, 1 << 20))
+            kind = ".mkv" if chunk[:4] == b"\x1aE\xdf\xa3" else ".mov" if chunk[4:12] == b"ftypqt  " else ".mp4"       # Windows goes by the name
+            with tempfile.NamedTemporaryFile(suffix=kind, delete=False) as fh:
+                while chunk:
                     fh.write(chunk)
                     size -= len(chunk)
+                    chunk = self.rfile.read(min(size, 1 << 20)) if size else b""
             return self.send(recording.Job(fh.name, REF).status())
         if not self.local() or size > LIMIT:
             self.close_connection = True

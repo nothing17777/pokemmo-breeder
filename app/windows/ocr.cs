@@ -154,6 +154,32 @@ static class Program
         return b;
     }
 
+    /// Windows sometimes skips a whole line. The four moves have fixed places, so read any skipped one by itself.
+    static void Moves(Picture panel, List<Box> boxes)
+    {
+        for (int row = 0; row < 4; row++)
+        {
+            double mid = 0.717 + 0.0775 * row;
+            if (boxes.Any(b => b.X > 0.19 && b.X < 0.4 && Math.Abs(b.Y + b.H / 2 - mid) < 0.03)) continue;
+            var q = new RectangleF((float)(0.205 * panel.W), (float)((mid - 0.036) * panel.H), (float)(0.55 * panel.W), (float)(0.072 * panel.H));
+            var strip = panel.Crop(q); if (strip == null) continue;
+            int bright = 0; for (int i = 0; i < strip.D.Length; i += 4) if (Math.Min(strip.D[i], Math.Min(strip.D[i + 1], strip.D[i + 2])) > 150) bright++;
+            if (bright < 0.004 * strip.W * strip.H) continue;        // fewer than four moves
+            // Text reading works better with empty space around the line.
+            var room = new Picture { W = strip.W + 2 * strip.H, H = strip.H * 3, D = new byte[(strip.W + 2 * strip.H) * strip.H * 12] };
+            for (int y = 0; y < strip.H; y++) Buffer.BlockCopy(strip.D, y * strip.W * 4, room.D, ((y + strip.H) * room.W + strip.H) * 4, strip.W * 4);
+            string text = "";
+            foreach (var tall in new[] { 100.0, 70.0, 140.0, 50.0 })
+            {
+                var got = Read(room, tall / (0.0775 * panel.H));
+                text = string.Join(" ", got.Where(b => b.H * room.H > 0.2 * strip.H).OrderBy(b => b.X).Select(b => b.Text));
+                if (text.Length > 2) break;
+            }
+            // Something is written there, so never pass over it in silence.
+            boxes.Add(new Box { Text = text.Length > 2 ? text : "unreadable", X = 0.24, Y = mid - 0.02, W = 0.3, H = 0.04 });
+        }
+    }
+
     static Layout FindLayout(Picture f)
     {
         var mid = new Dictionary<string, PointF>();
@@ -187,9 +213,9 @@ static class Program
                 }
             };
             shape();
-            try { length = Convert.ToInt64(reader.GetPresentationAttribute(SourceReaderIndex.MediaSource, PresentationDescriptionAttributeKeys.Duration.Guid)) / 1e7; } catch (Exception) { }
+            try { object v = reader.GetPresentationAttribute(SourceReaderIndex.MediaSource, PresentationDescriptionAttributeKeys.Duration.Guid); if (v is SharpDX.Win32.Variant) v = ((SharpDX.Win32.Variant)v).Value; length = Convert.ToInt64(v) / 1e7; } catch (Exception e) { Console.Error.WriteLine("no length: " + e.Message); }
             if (body == null) return length;
-            double next = 0;
+            double next = 0; Picture f = null;
             while (true)
             {
                 int index; SourceReaderFlags flags; long time;
@@ -199,7 +225,7 @@ static class Program
                     if ((flags & SourceReaderFlags.Endofstream) != 0) return length;
                     if (sample == null || time / 1e7 < next) continue;
                     if (every > 0) next = time / 1e7 + every;
-                    var f = new Picture { W = w, H = h, D = new byte[w * h * 4] };
+                    if (f == null || f.W != w || f.H != h) f = new Picture { W = w, H = h, D = new byte[w * h * 4] };      // reused: everything kept is a copy
                     using (var buffer = sample.ConvertToContiguousBuffer())
                     {
                         int max, len; var at = buffer.Lock(out max, out len);
@@ -279,7 +305,7 @@ static class Program
 
     static readonly Regex six = new Regex(@"^\d+(/\d+){5}$");
     static int Sixes(List<Box> b) { return b.Count(x => six.IsMatch(x.Text.Replace(" ", ""))); }
-    static readonly SemaphoreSlim room = new SemaphoreSlim(24), lanes = new SemaphoreSlim(Math.Max(2, Math.Min(5, Environment.ProcessorCount / 2)));
+    static readonly SemaphoreSlim room = new SemaphoreSlim(24), lanes = new SemaphoreSlim(Math.Max(2, Math.Min(6, Environment.ProcessorCount - 1)));
     static readonly List<Task> work = new List<Task>();
     static int index;
 
@@ -295,6 +321,7 @@ static class Program
                 var boxes = s.Panel == null ? new List<Box>() : Read(s.Panel, fit);
                 // Stats, IVs and EVs should each give six numbers. If one doesn't, another size usually reads right.
                 if (boxes.Count > 5) foreach (var k in new[] { 1.35, 0.8, 1.7, 0.65 }) { if (Sixes(boxes) >= 3) break; var again = Read(s.Panel, fit * k); if (Sixes(again) > Sixes(boxes)) boxes = again; }
+                if (boxes.Count > 5) Moves(s.Panel, boxes);
                 var title = s.Title == null ? "" : string.Join(" ", Read(s.Title, Math.Max(1, 60 / L.P)).Select(b => b.Text));
                 if (boxes.Count > 5 && s.Whole != null) using (var b = s.Whole.ToBitmap()) b.Save(Path.Combine(dir, i.ToString("00000", C) + ".png"), ImageFormat.Png);
                 Emit("{\"type\": \"shot\", \"i\": " + i + ", \"t0\": " + N(s.T0) + ", \"t1\": " + N(s.T1) + ", \"n\": " + s.N + ", \"cell\": " + s.Cell + ", \"occ\": " + Q(s.Occ) +
@@ -306,7 +333,7 @@ static class Program
 
     static void Video(string path, string dir)
     {
-        MediaManager.Startup();
+        MediaManager.Startup(); var clock = System.Diagnostics.Stopwatch.StartNew();
         double length = 0;
         try { length = Frames(path, 0, null); Frames(path, 0.7, (f, t) => { L = FindLayout(f); return L == null; }); }
         catch (SharpDX.SharpDXException e) { Fail("Windows can't open that video. Record it as an MP4, or try another recording. (" + e.ResultCode + ")"); }
@@ -332,6 +359,7 @@ static class Program
             return true;
         });
         if (cur != null) Finish(cur, dir);
+        if (Environment.GetEnvironmentVariable("BREEDER_DEBUG") != null) Console.Error.WriteLine("frames " + tick + " watched in " + clock.ElapsedMilliseconds / 1000 + " s");
         Task.WaitAll(work.ToArray());
         Emit("{\"type\": \"end\", \"found\": true}");
     }
