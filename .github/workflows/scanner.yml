@@ -1,0 +1,28 @@
+# Tries the Windows scanner on the sample recording.
+name: Windows scanner
+on:
+  push:
+    branches: [windows-scanner]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: dotnet build app/windows/ocr.csproj -c Release -o build/reader
+      # GitHub's machines run Windows Server, which leaves these out. Windows 10 and 11 have them.
+      - name: Turn on video and text reading
+        run: |
+          Get-WindowsFeature Server-Media-Foundation | Format-List Name, InstallState
+          Install-WindowsFeature Server-Media-Foundation | Format-List Success, RestartNeeded
+          Get-WindowsCapability -Online -Name "Language.OCR*en-US*" | Format-List Name, State
+          Get-WindowsCapability -Online -Name "Language.OCR*en-US*" | Where-Object State -ne Installed | Add-WindowsCapability -Online | Format-List
+      - run: python tools/check_reader.py build/reader/ocr.exe out
+        env: { BREEDER_DEBUG: "1", PYTHONIOENCODING: utf-8 }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: "out/shots.txt" }
