@@ -25,7 +25,7 @@
     if (path === "export-ready") return Response.json({ at: null });
     let out = ready(d, path, o.body && JSON.parse(o.body));
     if (out) return Response.json(out);
-    if (!["state", "sweep", "plan", "pair", "shiny"].includes(path)) changed = true;
+    if (!["state", "sweep", "plan", "pair", "shiny", "hunt"].includes(path)) changed = true;
     out = await ask(path, o.body);
     return Response.json(out.data, { status: out.status });
   };

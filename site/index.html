@@ -21,7 +21,9 @@ img, video { display: block; max-width: 100%; height: auto; }
 .hero { background: var(--red); color: #fff; padding-top: 22px; padding-bottom: 0; overflow: hidden; }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: clamp(32px, 5vw, 60px); }
 .name { display: flex; gap: 10px; align-items: center; font-weight: 800; font-size: 20px; } .name img { width: 34px; }
-.top nav { display: flex; gap: 22px; } .top nav a { padding: 10px 0; font-weight: 600; text-decoration: none; } .top nav a:hover { text-decoration: underline; }
+.top nav { display: flex; gap: 22px; white-space: nowrap; } .top nav a { padding: 10px 0; font-weight: 600; text-decoration: none; } .top nav a:hover { text-decoration: underline; }
+.film { margin: clamp(32px, 4vw, 52px) 0 0; } .film video { box-shadow: 0 12px 40px #0005; }
+.ticks { padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px 40px; } .ticks b { display: block; }
 .lead { font-size: 20px; max-width: 44ch; margin-bottom: 26px; }
 .btns { display: flex; flex-wrap: wrap; gap: 12px; }
 .btn { display: inline-flex; gap: 14px; align-items: center; min-height: 64px; padding: 10px 24px; border-radius: 14px; background: var(--gold); color: #2b2000; font-weight: 800; font-size: 19px; line-height: 1.2; text-decoration: none; }
@@ -42,12 +44,12 @@ code { background: var(--sunk); border-radius: 6px; padding: 2px 6px; font-size:
 .path { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: none; margin: 18px 0 26px; font-weight: 700; } .path > * { background: var(--sunk); border-radius: 10px; padding: 9px 16px; } .path span::before { content: "📁 "; } .path b { background: var(--gold); color: #2b2000; } .path > * + * { margin-left: 22px; position: relative; } .path > * + *::after { content: "›"; position: absolute; left: -19px; color: var(--ink); }
 .fig { font: 800 clamp(56px, 9vw, 104px)/1 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; color: light-dark(#c9261e, #ff8278); margin: 0 0 8px; }
 footer { font-size: 15px; color: var(--muted); border-top: 1px solid var(--line); } footer.band { padding-block: 32px; } footer p { max-width: 90ch; }
-@media (max-width: 760px) { .two, .flip, .cols { grid-template-columns: 1fr; } .flip > :first-child { order: 0; } .btn { width: 100%; } .hero .shot { height: 72vh; } }
+@media (max-width: 760px) { .top nav { gap: 14px; } .top .name { font-size: 17px; } .two, .flip, .cols { grid-template-columns: 1fr; } .flip > :first-child { order: 0; } .btn { width: 100%; } .hero .shot { height: 72vh; } }
 </style>
 </head>
 <body>
 <header class="band hero">
-  <div class="top"><span class="name"><img src="icon.svg" alt="">PokeMMO Breeder</span><nav><a href="#install">Install</a><a href="https://github.com/OWNER/REPO">Code</a></nav></div>
+  <div class="top"><span class="name"><img src="icon.svg" alt="">PokeMMO Breeder</span><nav><a href="#demo">Try it</a><a href="#install">Install</a><a href="https://github.com/OWNER/REPO">Code</a></nav></div>
   <h1>See what you can breed from the Pokémon you already own</h1>
   <p class="lead">A free app that looks through your PokeMMO characters and finds the cheapest way it can to breed what you want.</p>
   <div class="btns">
@@ -56,7 +58,8 @@ footer { font-size: 15px; color: var(--muted); border-top: 1px solid var(--line)
   </div>
   <p class="fine">Older Mac with an Intel chip? <a href="https://github.com/OWNER/REPO/releases/latest/download/PokeMMO-Breeder-Mac-Intel.dmg">Get the Intel version</a>. Macs need macOS 13 or newer.</p>
   <p class="fine">I mainly tested this on a Mac. The Windows version has had less testing, so please <a href="https://github.com/OWNER/REPO/issues">tell me</a> if something goes wrong.</p>
-  <p class="try" id="demo"><b>Try it here.</b> This is the real app with 372 of my Pokémon, so press anything. <a href="demo/" target="_blank" rel="noopener">Open it full size</a></p>
+  <div class="film"><video controls muted playsinline preload="metadata" poster="tour.jpg" src="tour.mp4" width="1920" height="1080" aria-label="A short tour of PokeMMO Breeder"></video></div>
+  <p class="try" id="demo"><b>Try it here.</b> This is the real app with 376 of my Pokémon, so press anything. <a href="demo/" target="_blank" rel="noopener">Open it full size</a></p>
   <iframe class="shot" src="demo/" title="PokeMMO Breeder demo"></iframe>
 </header>
 <main>
@@ -68,17 +71,25 @@ footer { font-size: 15px; color: var(--muted); border-top: 1px solid var(--line)
     <div><h3>Windows</h3><ol><li>In Breeder's import window, open <b>Not working? Add the file yourself</b> and press <b>Open the folder</b>. File Explorer shows you the file.</li><li>Drag <b>dump.zip</b> onto the box in the import window.</li></ol><p>To get there by hand, right-click your PokeMMO shortcut and press <b>Open file location</b>. Then open <b>dump</b>, then <b>resources</b>.</p></div></div></details>
   </section>
   <section class="band sunk">
-    <div class="two"><div><h2>Every step, with what to hold</h2><p>Pick a Pokémon, IVs, nature, ability and moves. The plan shows which two to breed, what each one holds and roughly what it costs. If you're missing a Pokémon, it tells you which one to get.</p><p>Shinies, raid Pokémon and EV-trained Pokémon stay out of the plans, so you don't breed them away.</p></div><img src="plan.jpg" width="1920" height="1216" loading="lazy" alt="A breeding plan showing two parents, their held items and the result"></div>
-    <div class="two flip"><div><h2>All your characters in one list</h2><p>Find every Jolly one with 31 Speed, across all your characters. Filter by nature, IVs, gender, shiny, Alpha or Hidden Ability.</p><p>Alphas have their own tab, because both parents need to be Alphas.</p></div><img src="list.jpg" width="1920" height="1216" loading="lazy" alt="My Pokémon, filtered to Jolly with 31 Speed"></div>
+    <div class="two"><div><h2>Every step, with what to hold</h2><p>Pick a Pokémon, IVs, nature, ability and moves. The plan shows which two to breed, what each one holds and roughly what it costs. If you're missing a Pokémon, it tells you which one to get.</p><p>Shinies, raid Pokémon and EV-trained Pokémon stay out of the plans, so you don't breed them away.</p></div><img src="plan.jpg" width="1920" height="1200" loading="lazy" alt="A breeding plan showing two parents, their held items and the result"></div>
+    <div class="two flip"><div><h2>All your characters in one list</h2><p>Find your raid team in a few clicks: physical, special or support, by type and raid level. Or filter by nature, IVs, moves, gender, shiny, Alpha and Hidden Ability.</p><p>Some raids need your own OT, so you can also filter by the character who caught or bred it.</p></div><img src="list.jpg" width="1920" height="1200" loading="lazy" alt="My Pokémon, filtered to physical raiders for 6 star raids that are Dragon or know a strong Dragon move"></div>
   </section>
   <section class="band sunk">
-    <div class="two flip"><div><h2>Plan your shinies too</h2><p>Shinies only breed with other shinies. The Shiny tab shows which of yours fit together, what each one should hold and what IVs to expect.</p><p>If one has no partner, it tells you what to look for.</p></div><div><p class="fig">2 + 2 + 2</p><p>Two IVs come from the better parent, two you can fix with Power items, and two are averaged.</p></div></div>
+    <div class="two"><div><h2>Hunt a new shiny, or breed the ones you have</h2><p>Pick a Pokémon and see how many eggs your boxes can make, which pairs to start with, your chance so far, and how many Dittos, how much money and how many hours your goal takes.</p><p>Already have shinies? They only breed with other shinies, so the app shows which of yours fit together and what to look for if one has no partner.</p></div><img src="shiny.jpg" width="1920" height="1200" loading="lazy" alt="Hunting a shiny Charmander: eggs, chance, Dittos, money and hours"></div>
   </section>
   <section class="band">
+    <h2>Good to know</h2>
+    <ul class="ticks">
+      <li><b>Runs on ordinary computers</b>With 2,556 Pokémon it used about 120 MB of memory, and up to about 290 MB during a full search, on my Mac. 8 GB of RAM should be plenty.</li>
+      <li><b>Seven languages</b>English, Español, Português (Brasil), Français, Deutsch, Italiano, 简体中文. Claude translated them, so sorry for any mistakes. <a href="https://github.com/OWNER/REPO/issues">Tell me</a> and I'll fix them.</li>
+      <li><b>Not every rule is certain</b>I checked them against PokeMMO's own text and changelogs, but a few come from player guides. Check a plan before you use up something expensive.</li>
+    </ul>
+  </section>
+  <section class="band sunk">
     <h2>Version 1.0: my dumb attempt</h2>
     <p>Before I knew the game could export your Pokémon, I built a scanner that watched a screen recording of your PC boxes and read every Pokémon off the video. It got every detail right on 96.6% of 2,554 Pokémon the first time.</p>
     <p>Then I found the export button. The scanner isn't in the app anymore, but I still think it was pretty cool.</p>
-    <video controls preload="metadata" playsinline src="version-1.0.mp4#t=0.1" width="1920" height="1080"></video>
+    <video controls preload="none" poster="version-1.0.jpg" playsinline src="version-1.0.mp4" width="1920" height="1080"></video>
   </section>
   <section class="band" id="install">
     <h2>Install it</h2>

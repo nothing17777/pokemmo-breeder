@@ -16,7 +16,7 @@ Go to **Releases** on the right of this page and download the file for your comp
 
 **Windows:** open the file and press Install. If Windows shows a blue warning, press **More info**, then **Run anyway**. It's the same reason: the app isn't signed.
 
-It runs fine on an ordinary computer. With 2,556 Pokémon the app itself used about 120 MB of memory, and up to about 290 MB for the few seconds a full search takes (measured on a Mac; the window adds some more). 8 GB of RAM is plenty.
+It runs fine on an ordinary computer. With 2,556 Pokémon the app itself used about 120 MB of memory, and up to about 290 MB for the few seconds a full search takes (measured on a Mac; the window adds some more). 8 GB of RAM should be plenty.
 
 Nothing else to install. There's no account and nothing is uploaded: your list stays on your computer.
 
