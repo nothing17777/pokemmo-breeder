@@ -156,12 +156,13 @@ static class Program
         {
             int stop = Math.Min(p.W, (int)(x1 + 3 * tall)); bool seen = false;
             for (int x = Math.Max(0, (int)(x0 + 0.6 * (x1 - x0))); x < stop; x++)
+            {
+                int pink = 0, blue = 0;
                 for (int y = Math.Max(0, (int)(y0 - 0.3 * tall)); y < Math.Min(p.H, (int)(y1 + 0.3 * tall)); y++)
-                {
-                    int R, G, B; p.Rgb(x, y, out R, out G, out B); bool pink = R > 170 && R - G > 70 && B > G, blue = B > 170 && B - R > 70;
-                    if (pink) b.Pink++; if (blue) b.Blue++;
-                    if ((pink || blue) && !seen) { seen = true; stop = Math.Min(stop, (int)(x + tall)); }
-                }
+                { int R, G, B; p.Rgb(x, y, out R, out G, out B); if (R > 170 && R - G > 70 && B > G) pink++; if (B > 170 && B - R > 70) blue++; }
+                b.Pink += pink; b.Blue += blue;
+                if (!seen && pink + blue > 0.15 * tall) { seen = true; b.Pink = pink; b.Blue = blue; stop = Math.Min(stop, (int)(x + 1.2 * tall)); }      // the edges of letters are a little coloured too
+            }
         }
         b.Gold = all > 0 ? gold * 100 / all : 0; b.Gem = (int)(gem * 100 / Math.Max(1, tall * tall));
         return b;
@@ -193,7 +194,7 @@ static class Program
             for (int y = 0; y < strip.H; y++)
             {
                 int R, G, B; strip.Rgb(c, y, out R, out G, out B);
-                if (B > 160 && G > 120 && B - R > 60 && G - R > 40) { end = c - 1; break; }
+                if (!move && B > 160 && G > 120 && B - R > 60 && G - R > 40) { end = c - 1; break; }      // Water and Ice moves have a blue badge
                 if (c > 0.015 * panel.W && Math.Max(R, Math.Max(G, B)) > 150) { ink[c] = true; bright++; }
             }
         for (int c = 0; c < strip.W; c++)
