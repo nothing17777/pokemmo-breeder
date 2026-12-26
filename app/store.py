@@ -28,14 +28,17 @@ class Store:
     def __init__(self, path, ref):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.path, self.ref = str(path), ref
-        with self.connect() as c:
-            c.executescript(SCHEMA)
-            if "login" not in [r["name"] for r in c.execute("PRAGMA table_info(accounts)")]:
-                c.execute("ALTER TABLE accounts ADD COLUMN login INTEGER")
-            have = [r["name"] for r in c.execute("PRAGMA table_info(pokemon)")]
-            for name, kind in (("stock", "INTEGER NOT NULL DEFAULT 0"), ("evs", "TEXT")):
-                if name not in have:
-                    c.execute("ALTER TABLE pokemon ADD COLUMN %s %s" % (name, kind))
+        self.run(self.upgrade)
+
+    @staticmethod
+    def upgrade(c):
+        c.executescript(SCHEMA)
+        if "login" not in [r["name"] for r in c.execute("PRAGMA table_info(accounts)")]:
+            c.execute("ALTER TABLE accounts ADD COLUMN login INTEGER")
+        have = [r["name"] for r in c.execute("PRAGMA table_info(pokemon)")]
+        for name, kind in (("stock", "INTEGER NOT NULL DEFAULT 0"), ("evs", "TEXT")):
+            if name not in have:
+                c.execute("ALTER TABLE pokemon ADD COLUMN %s %s" % (name, kind))
 
     def connect(self):
         c = sqlite3.connect(self.path)

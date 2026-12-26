@@ -124,12 +124,26 @@ def where(cell):
     return "row %d, column %d" % (cell // 10 + 1, cell % 10 + 1) if cell >= 0 else ""
 
 
+def look(shot, ref):
+    """What was just read, to show while the rest is being read. None if no Pokemon was open."""
+    d = screenshot.parse([b for b in shot["boxes"] if b["x"] < 0.8], ref)
+    p = d["draft"]
+    if not p["species"] or None in p["ivs"]:
+        return None
+    p["alpha"], p["shiny"] = shot["red"] >= SIGN, shot["gold"] >= SIGN
+    # Text places are parts of the panel's lower 12.25 of 19.4 rows; the saved picture shows all of it.
+    skip = [b["y"] for b in shot["boxes"] if b["text"].startswith("Marking")]        # symbols, not read
+    marks = [[round(v, 4) for v in (b["x"], (7.15 + 12.25 * b["y"]) / 19.4, b["w"], b["h"] * 12.25 / 19.4)] for b in shot["boxes"] if 0.17 < b["x"] < 0.8 and all(abs(b["y"] - y) > 0.03 for y in skip)]
+    return {"frame": shot["i"], "at": shot["t0"], "draft": p, "unsure": d["unsure"], "marks": marks, "box": shot["title"].strip().translate(LOOKALIKE)}
+
+
 class Job:
     def __init__(self, video, ref):
         self.id = uuid.uuid4().hex
         self.dir = Path(tempfile.mkdtemp(prefix="breeder-"))
         self.video, self.ref = video, ref
         self.at, self.of, self.error, self.result, self.missed = 0, 0, None, None, []
+        self.seen, self.now, self.last = set(), None, []       # what's been read so far
         for old in list(JOBS.values()):      # only the latest recording is kept around
             if old.result is not None or old.error:
                 shutil.rmtree(old.dir, ignore_errors=True)
@@ -149,6 +163,7 @@ class Job:
                         self.at, self.of = d["at"], d["of"]
                     elif d["type"] == "shot":
                         shots.append(d)
+                        self.show(d)
                 if p.wait():
                     err.seek(0)
                     raise screenshot.ReadError(err.read().strip()[-300:] or "The recording couldn't be read.")
@@ -163,5 +178,18 @@ class Job:
         finally:
             Path(self.video).unlink(missing_ok=True)
 
+    def show(self, shot):
+        now = look(shot, self.ref) if shot["boxes"] else None
+        if not now:
+            return
+        p = now["draft"]
+        ident = (p["species"], tuple(p["ivs"]), p["nature"])
+        if ident not in self.seen:
+            self.seen.add(ident)
+            self.last = (self.last + [{"id": len(self.seen), "species": p["species"], "shiny": p["shiny"], "alpha": p["alpha"]}])[-40:]
+        if not self.now or now["at"] >= self.now["at"]:       # several are read at once, so they can finish out of order
+            self.now = now
+
     def status(self):
-        return {"id": self.id, "at": self.at, "of": self.of, "error": self.error, "result": self.result, "missed": self.missed}
+        return {"id": self.id, "at": self.at, "of": self.of, "error": self.error, "result": self.result, "missed": self.missed,
+                "seen": len(self.seen), "now": None if self.result is not None else self.now, "last": self.last if self.result is None else []}

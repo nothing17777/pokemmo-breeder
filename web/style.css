@@ -114,11 +114,16 @@ dialog.wide { width: min(1080px, calc(100vw - 24px)); } dialog::backdrop { backg
 .slot:disabled { cursor: default; opacity: .55; }
 .unsure { border-color: var(--go) !important; background: var(--gold-soft) !important; }
 .drop { border: 2px dashed var(--line); border-radius: 16px; padding: 26px; text-align: center; } .drop.over { border-color: var(--go); background: var(--sunk); }
+.live { display: grid; grid-template-columns: minmax(0, 1.7fr) 190px minmax(200px, 1fr); gap: 18px; align-items: start; min-height: 428px; } .live[hidden] { display: none; }
+.live figure { margin: 0; } .live figcaption { font-size: 14px; color: var(--muted); margin-bottom: 6px; } .live video { width: 100%; border-radius: 12px; background: #000; display: block; }
+.scan { position: relative; } .scan img { width: 100%; display: block; border-radius: 8px; } .scan i { position: absolute; outline: 1.5px solid var(--gold); outline-offset: 2px; border-radius: 2px; }
+#read > * + * { margin-top: 10px; } #read p { margin-bottom: 0; } .caught { display: flex; gap: 2px; height: 44px; overflow: hidden; flex-wrap: wrap; }
 progress { width: 100%; accent-color: var(--go); } .error { color: var(--bad); font-weight: 600; }
 .bar { height: 9px; border-radius: 5px; background: var(--sunk); overflow: hidden; min-width: 60px; } .bar i { display: block; height: 100%; background: var(--gold); }
 #toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 20px); background: var(--ink); color: var(--ground); padding: 11px 20px; border-radius: 12px; opacity: 0; pointer-events: none; transition: .2s; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 @media (max-width: 860px) {
+  .live { grid-template-columns: 130px minmax(0, 1fr); } .live #film { grid-column: 1 / -1; }
   .split { grid-template-columns: minmax(0, 1fr); gap: 22px; } main { padding: 20px 16px 56px; } header { padding: 8px 16px; }
   .hero { margin-top: -20px; padding: 20px 16px; min-height: 0; gap: 8px; } .hero .art img { width: 144px; height: 144px; } .hero .team img:nth-child(n+3) { display: none; } .hero .team img { width: 96px; height: 96px; }
 }

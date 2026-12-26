@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from app.recording import merge
+from app.recording import look, merge
 from app.reference import Reference
 
 REF = Reference()
@@ -90,6 +90,11 @@ class Merge(unittest.TestCase):
         r = merge([shot(0, 0, gem)], REF)[0][0]
         self.assertTrue(r["draft"]["hidden"])                                             # unlocked, though a normal ability is in use
         self.assertNotIn("ability", r["unsure"])
+
+    def test_what_is_shown_while_reading(self):
+        now = look(shot(0, 0, panel(), red=36), REF)
+        self.assertEqual((now["draft"]["species"], now["draft"]["alpha"], now["box"], len(now["marks"])), ("Milotic", True, "box", 5))
+        self.assertIsNone(look(shot(0, 0, panel()[:1]), REF))
 
     def test_nature_power_is_a_move(self):
         extra = {"text": "Nature Power", "x": .3, "y": .76, "w": .2, "h": .04}

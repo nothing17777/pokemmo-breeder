@@ -354,16 +354,18 @@ function importer() {
 async function take(files) {
   if (!files.length) return; const acc = +$("#i-acc").value, found = [], failed = [], missed = [];
   dlg.oncancel = e => e.preventDefault();
-  open_(`<div class="stack"><h2>Reading your Pokémon…</h2><progress id="pg"></progress><p class="muted" id="pt">Opening files. The very first import takes a little longer.</p></div>`);
+  open_(`<div class="stack"><div class="row between"><h2>Reading your Pokémon…</h2><b id="seen" role="status"></b></div><progress id="pg"></progress><p class="muted" id="pt">Opening files. The very first import takes a little longer.</p>
+   <div class="live" id="live" hidden><figure id="film"><figcaption>Your recording</figcaption><video muted playsinline></video></figure><figure><figcaption>What it's reading</figcaption><div class="scan"><img alt=""><div></div></div></figure><div><p class="small muted" style="margin:0 0 6px">What it read</p><div id="read"></div></div></div><div class="caught" id="caught" aria-hidden="true"></div></div>`, true);
   for (const f of files) {
     try {
       if (f.type.startsWith("image/")) { const r = await api("read-screenshot", f); r.found ? found.push({ ...r, frames: 0, shot: URL.createObjectURL(f) }) : failed.push(`${f.name}: no Pokémon panel found`); continue; }
-      let j = await api("read-recording", f);
-      while (!j.result && !j.error) { await new Promise(r => setTimeout(r, 500)); j = await api("job/" + j.id); if (j.of) { $("#pg").max = j.of; $("#pg").value = j.at; $("#pt").textContent = `Read ${Math.round(j.at)} of ${Math.round(j.of)} seconds of ${f.name}`; } }
+      let j = await api("read-recording", f); watch(f);
+      while (!j.result && !j.error) { await new Promise(r => setTimeout(r, 200)); j = await api("job/" + j.id); watch(f, j); if (j.of) { $("#pg").max = j.of; $("#pg").value = j.at; $("#pt").textContent = `Read ${Math.round(j.at)} of ${Math.round(j.of)} seconds of ${f.name}`; } }
       if (j.error) throw new Error(j.error);
       if (!j.result.length) failed.push(`${f.name}: no Pokémon panels found`);
       j.result.forEach(r => found.push({ ...r, shot: `/api/job/${j.id}/${r.frame}` })); missed.push(...j.missed);
     } catch (e) { failed.push(`${f.name}: ${e.message}`); }
+    if (watch.url) { URL.revokeObjectURL(watch.url); watch.url = null; }
   }
   dlg.oncancel = null;
   if (!found.length) { importer(); $("#err").textContent = failed.join(" "); return; }
@@ -373,6 +375,22 @@ async function take(files) {
   const elsewhere = {}; state.pokemon.filter(p => p.account_id !== acc).forEach(p => elsewhere[id(p)] = p.account_id);
   found.forEach(r => { r.dup = have[id(r.draft)]-- > 0; r.shared = !r.dup && /^Account Box/.test(r.box || "") ? elsewhere[id(r.draft)] : null; r.on = !r.dup && !r.shared; });
   review(found, acc, failed, missed);
+}
+/* Shows the reading as it happens: the recording, the panel with every line found in it, and what that says. */
+function watch(f, j) {
+  if (!j) { const v = $("#film video"); watch.url = URL.createObjectURL(f); watch.frame = null; watch.top = 0; $("#film").hidden = false; $("#caught").innerHTML = "";
+    v.onerror = () => { $("#film").hidden = true; }; v.src = watch.url; return; }        // some recordings can be read but not played here
+  const n = j.now, v = $("#film video"); if (!n) return;
+  $("#live").hidden = false; $("#seen").textContent = `${j.seen} found so far`;
+  if (v.readyState && !v.seeking) v.currentTime = n.at + 0.05;
+  if (watch.frame === n.frame) return;
+  watch.frame = n.frame; const p = n.draft, img = new Image(), src = `/api/job/${j.id}/${n.frame}`;
+  img.onload = () => { if (watch.frame !== n.frame || !$("#live")) return; $(".scan img").src = src; $(".scan div").innerHTML = n.marks.map(([x, y, w, h]) => `<i style="left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%"></i>`).join(""); };
+  img.src = src;
+  $("#read").innerHTML = `<div class="who row">${face(p.species, "", p.shiny)}<div><span class="name">${esc(p.species)}</span> ${sex(p.gender)} ${p.alpha ? MARK : ""}${p.shiny ? STAR : ""}<div class="small muted">Level ${p.level ?? "?"}${n.box ? ` · ${esc(n.box)}` : ""}</div></div></div>${strip(p.ivs, is31, true)}
+    <p class="small"><b>${esc(p.nature || "Nature?")}</b> · ${esc(p.ability || "Ability?")} ${p.hidden ? GEM : ""}</p><p class="small muted">${esc(p.moves.join(", "))}</p>${n.unsure.length ? `<span class="chip item">Check ${esc(n.unsure.join(", "))}</span>` : ""}`;
+  $("#caught").insertAdjacentHTML("afterbegin", j.last.filter(m => m.id > watch.top).reverse().map(m => face(m.species, "s", m.shiny)).join("")); watch.top = j.seen;
+  while ($("#caught").children.length > 40) $("#caught").lastChild.remove();
 }
 function review(found, acc, failed, missed) {
   const draw = () => {
