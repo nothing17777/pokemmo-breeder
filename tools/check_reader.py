@@ -45,3 +45,5 @@ if __name__ == "__main__":
     print("%d found of %d, %d completely right (%.1f%%), %d wrong without a warning, %d reported missed, %.0f seconds" % (
         len(found), len(truth), exact, 100 * exact / len(truth), silent, len(missed), time.time() - start))
     print(dict(fields))
+    if len(found) != len(truth) or exact < 0.9 * len(truth):
+        sys.exit("The scanner got worse.")
