@@ -267,37 +267,83 @@ async function odds() {
 }
 
 /* ------------------------------------------------------------------- box */
-const filter = { account: "", text: "", kinds: [], nature: "", gender: "", ivs: {}, sort: "iv", show: 60 };
+const TYPES = "Normal Fire Water Electric Grass Ice Fighting Poison Ground Flying Psychic Bug Rock Ghost Dragon Dark Steel".split(" ");
+const NO_FILTER = () => ({ text: "", kinds: [], types: [], nature: "", gender: "", ivs: {}, perfect: "", zero: "", evs: "", ability: "", move: "", moveType: "", group: "", stage: "", from: "", to: "", show: 60 });
+const filter = { account: "", sort: "iv", ...NO_FILTER() };
 let filterOpen = false;
-const KINDS = [["", "Everything", () => true], ["material", "Can breed away", material], ["raid", "Raid", p => p.raid], ["trained", "EV trained", p => p.trained], ["alpha", "Alpha", p => p.alpha], ["shiny", "Shiny", p => p.shiny], ["gift", "Starters and gifts", p => p.gift], ["hidden", "Hidden Ability", p => p.hidden]];
+const iv = (p, stat) => p.ivs[ref.stats.indexOf(stat)] ?? -1;
+const evolved = id => evolved.ids.has(id);       // is there a Pokemon that evolves from this one?
+// [key, name, test, group]. Two of the same group widen the search, anything else narrows it.
+const KINDS = [["", "Everything", () => true], ["material", "Can breed away", material], ["raid-p", "Physical raiders", p => p.raid === "physical", "raid"], ["raid-s", "Special raiders", p => p.raid === "special", "raid"],
+  ["near", "Raid IVs, wrong nature", p => !p.raid && p.species !== "Ditto" && iv(p, "spe") >= 30 && (iv(p, "atk") >= 30 || iv(p, "spa") >= 30)],
+  ["trained", "EV trained", p => p.trained], ["alpha", "Alpha", p => p.alpha], ["shiny", "Shiny", p => p.shiny], ["hidden", "Hidden Ability", p => p.hidden], ["egg", "Has an egg move", p => { const s = species[p.species]; return s && p.moves.some(m => s.egg.includes(m) && !s.natural.includes(m)); }],
+  ["ditto", "Ditto", p => p.species === "Ditto"], ["gift", "Starters and gifts", p => p.gift], ["keep", "Marked Keep", p => p.keep], ["check", "Missing details", p => !p.nature || !p.ability || !p.gender || !p.moves.length || p.ivs.includes(null)]];
+/* Everything under More filters: [field, label for the summary line, test]. */
+const MORE = {
+  nature: [v => natureName(v), (p, v) => v.startsWith("up-") ? ref.natures[p.nature]?.[0] === v.slice(3) : ref.raid[v] ? ref.raid[v].includes(p.nature) : p.nature === v],
+  gender: [v => ({ F: "Female", M: "Male", N: "No gender" })[v], (p, v) => p.gender === v],
+  perfect: [v => `${v}+ stats at 31`, (p, v) => good(p) >= +v],
+  zero: [v => `0 ${SHORT[ref.stats.indexOf(v)]} IV`, (p, v) => iv(p, v) === 0],
+  evs: [v => `${SHORT[ref.stats.indexOf(v)]} EVs`, (p, v) => (p.evs?.[ref.stats.indexOf(v)] || 0) >= 200],
+  ability: [v => v, (p, v) => (p.ability || "").toLowerCase().includes(v.toLowerCase())],
+  move: [v => `Knows ${v}`, (p, v) => p.moves.some(m => m.toLowerCase().includes(v.toLowerCase()))],
+  moveType: [v => `Knows a ${v} move`, (p, v) => p.moves.some(m => ref.move_types[m] === v)],
+  group: [v => `${v} egg group`, (p, v) => !!species[p.species]?.groups.includes(v)],
+  stage: [v => ({ last: "Fully evolved", more: "Can still evolve", baby: "Baby" })[v], (p, v) => { const s = species[p.species]; return !!s && (v === "baby" ? s.baby : evolved(s.id) === (v === "more")); }],
+  from: [v => `Level ${v} or more`, (p, v) => (p.level || 0) >= +v],
+  to: [v => `Level ${v} or less`, (p, v) => !!p.level && p.level <= +v],
+};
+const natureName = v => v.startsWith("up-") ? `Raises ${ref.stat_names[v.slice(3)] || SHORT[ref.stats.indexOf(v.slice(3))]}` : v === "raid-atk" ? "Physical raider nature" : v === "raid-spa" ? "Special raider nature" : v;
+const total = list => list.reduce((a, v) => a + (v || 0), 0);
 const good = p => p.ivs.filter(v => v === 31).length;
-const SORTS = { new: ["Newest", (a, b) => b.id - a.id], iv: ["Most 31s", (a, b) => good(b) - good(a)], name: ["Name", (a, b) => a.species.localeCompare(b.species)], level: ["Level", (a, b) => (b.level || 0) - (a.level || 0)] };
+const SORTS = { new: ["Newest", (a, b) => b.id - a.id], iv: ["Most 31s", (a, b) => good(b) - good(a) || total(b.ivs) - total(a.ivs)], total: ["Highest IVs in total", (a, b) => total(b.ivs) - total(a.ivs)], spe: ["Highest Speed IV", (a, b) => iv(b, "spe") - iv(a, "spe") || total(b.ivs) - total(a.ivs)], evs: ["Most EVs", (a, b) => total(b.evs || []) - total(a.evs || [])], name: ["Name", (a, b) => a.species.localeCompare(b.species)], level: ["Level", (a, b) => (b.level || 0) - (a.level || 0)] };
 function boxView() {
   $("#main").innerHTML = `<div class="stack"><div class="row between"><h2>My Pokémon</h2><div class="row"><button class="btn" id="add">Add by hand</button>${state.reader ? `<button class="btn go" id="import">Import from game</button>` : ""}</div></div>
    <div class="chips" id="accs"><button class="pick" data-a="" aria-pressed="${!filter.account}">All accounts (${state.pokemon.length.toLocaleString("en-US")})</button>${state.accounts.map(a => `<button class="pick" data-a="${a.id}" aria-pressed="${filter.account == a.id}">${esc(a.name)} (${state.pokemon.filter(p => p.account_id === a.id).length})</button>`).join("")}<button class="btn link" id="new-acc">Add account</button>${filter.account ? `<button class="btn link" id="ren-acc">Edit account</button><button class="btn link danger" id="del-acc">Delete account</button>` : ""}</div>
    <div class="row"><input id="q" type="search" placeholder="Search name, nature, ability or move" aria-label="Search" value="${esc(filter.text)}" style="flex:1 1 260px"><label class="row">Sort by<select id="sort" style="width:auto;margin:0">${options(Object.entries(SORTS).map(([k, v]) => [k, v[0]]), filter.sort)}</select></label></div>
    <div class="chips" id="kinds">${KINDS.map(([k, n]) => `<button class="pick" data-kind="${k}" aria-pressed="${k ? filter.kinds.includes(k) : !filter.kinds.length}">${{ alpha: MARK + " ", hidden: GEM + " ", shiny: STAR + " " }[k] || ""}${n}</button>`).join("")}</div>
-   <details class="panel filters" id="more-f" ${filterOpen ? "open" : ""}><summary><b>Filter by IVs, nature or gender</b></summary><div class="filter-grid">
+   <div class="chips types" id="types" role="group" aria-label="Type">${TYPES.map(t => `<button class="pick type" data-type="${t}" aria-pressed="${filter.types.includes(t)}"><i class="t-${t}"></i>${t}</button>`).join("")}</div>
+   <details class="panel filters" id="more-f" ${filterOpen ? "open" : ""}><summary><b>More filters: IVs, nature, moves, ability, level and more</b></summary><div class="filter-grid">
     <fieldset><legend>IVs of at least</legend><div class="six">${ref.stats.map((k, i) => `<label>${SHORT[i]}<input data-fiv="${k}" inputmode="numeric" maxlength="2" placeholder="any" value="${filter.ivs[k] ?? ""}"></label>`).join("")}</div></fieldset>
-    <label>Nature<select id="f-nat">${options(Object.keys(ref.natures).sort().map(n => [n, natureLabel(n)]), filter.nature, "Any")}</select></label>
-    <label>Gender<select id="f-sex">${options([["F", "Female"], ["M", "Male"], ["N", "None"]], filter.gender, "Any")}</select></label></div>
-    <button class="btn link" id="f-clear" style="padding-left:0">Clear filters</button></details><div id="list"></div></div>`;
+    ${pickOne("nature", "Nature", [["raid-atk", "Physical raider: Adamant, Lonely or Naughty"], ["raid-spa", "Special raider: Modest, Mild or Rash"], ...ref.stats.slice(1).map(s => ["up-" + s, natureName("up-" + s)]), ...Object.keys(ref.natures).sort().map(n => [n, natureLabel(n)])])}
+    ${pickOne("gender", "Gender", [["F", "Female"], ["M", "Male"], ["N", "None"]])}
+    ${pickOne("perfect", "How many 31s", [1, 2, 3, 4, 5, 6].map(n => [String(n), n === 6 ? "All 6" : `${n} or more`]))}
+    ${pickOne("zero", "A 0 IV in", [["atk", "Attack"], ["spe", "Speed (Trick Room)"]])}
+    ${pickOne("evs", "EVs trained in", ref.stats.map((s, i) => [s, SHORT[i]]))}
+    <label>Knows this move<input data-more="move" list="f-moves" placeholder="any" autocomplete="off" value="${esc(filter.move)}"></label>
+    ${pickOne("moveType", "Knows a move of type", TYPES.map(t => [t, t]))}
+    <label>Ability<input data-more="ability" list="f-abs" placeholder="any" autocomplete="off" value="${esc(filter.ability)}"></label>
+    ${pickOne("group", "Egg group", [...new Set(Object.values(species).flatMap(s => s.groups))].sort().map(g => [g, g]))}
+    ${pickOne("stage", "Evolution", [["last", "Fully evolved"], ["more", "Can still evolve"], ["baby", "Baby"]])}
+    <fieldset><legend>Level</legend><div class="grid2" style="gap:8px"><input data-more="from" inputmode="numeric" maxlength="3" placeholder="from" aria-label="Lowest level" value="${esc(filter.from)}"><input data-more="to" inputmode="numeric" maxlength="3" placeholder="to" aria-label="Highest level" value="${esc(filter.to)}"></div></fieldset></div>
+    <datalist id="f-moves">${[...new Set(state.pokemon.flatMap(p => p.moves))].sort().map(m => `<option value="${esc(m)}">`).join("")}</datalist><datalist id="f-abs">${[...new Set(state.pokemon.map(p => p.ability).filter(Boolean))].sort().map(m => `<option value="${esc(m)}">`).join("")}</datalist></details>
+   <div class="chips" id="active"></div><div id="list"></div></div>`;
+  evolved.ids = new Set(Object.values(species).map(s => s.from).filter(Boolean));
   $("#add").onclick = () => needAccount(() => form({ account_id: +filter.account || state.accounts[0].id }));
   if ($("#import")) $("#import").onclick = () => needAccount(importer);
   $$("#accs .pick").forEach(b => b.onclick = () => { filter.account = b.dataset.a; filter.show = 60; boxView(); });
   $$("#kinds .pick").forEach(b => b.onclick = () => { const k = b.dataset.kind; filter.kinds = !k ? [] : filter.kinds.includes(k) ? filter.kinds.filter(x => x !== k) : [...filter.kinds, k]; filter.show = 60; $$("#kinds .pick").forEach(x => x.setAttribute("aria-pressed", x.dataset.kind ? filter.kinds.includes(x.dataset.kind) : !filter.kinds.length)); rows(); });
   $("#more-f").ontoggle = e => { filterOpen = e.target.open; };
   $$("[data-fiv]").forEach(i => i.oninput = () => { const v = parseInt(i.value); v >= 1 && v <= 31 ? filter.ivs[i.dataset.fiv] = v : delete filter.ivs[i.dataset.fiv]; filter.show = 60; rows(); });
-  $("#f-nat").onchange = e => { filter.nature = e.target.value; filter.show = 60; rows(); }; $("#f-sex").onchange = e => { filter.gender = e.target.value; filter.show = 60; rows(); };
-  $("#f-clear").onclick = () => { Object.assign(filter, { text: "", kinds: [], nature: "", gender: "", ivs: {}, show: 60 }); boxView(); };
+  $$("[data-more]").forEach(i => i.oninput = () => { filter[i.dataset.more] = i.value.trim(); filter.show = 60; rows(); });
+  $$("#types .pick").forEach(b => b.onclick = () => { const t = b.dataset.type, on = !filter.types.includes(t); filter.types = on ? [...filter.types, t] : filter.types.filter(x => x !== t); b.setAttribute("aria-pressed", on); filter.show = 60; rows(); });
   $("#sort").onchange = e => { filter.sort = e.target.value; rows(); };
   $("#new-acc").onclick = () => nameAccount(); if ($("#ren-acc")) $("#ren-acc").onclick = () => nameAccount(+filter.account);
   if ($("#del-acc")) $("#del-acc").onclick = () => { const id = +filter.account, n = state.pokemon.filter(p => p.account_id === id).length; ask(`Delete ${account(id)}?`, n ? `This also removes its ${n} Pokémon from this app. Nothing changes in the game.` : "It has no Pokémon in it.", "Delete account", async () => { state = await api("delete-account", { id }); filter.account = ""; lastPlan = null; boxView(); }); };
   $("#q").oninput = e => { filter.text = e.target.value; filter.show = 60; rows(); }; rows();
 }
+const pickOne = (key, label, list) => `<label>${label}<select data-more="${key}">${options(list, filter[key], "Any")}</select></label>`;
+/* The filters in use, each with a way to take it off again. */
+function active() {
+  const on = [...filter.kinds.map(k => ["kind:" + k, KINDS.find(x => x[0] === k)[1]]), ...filter.types.map(t => ["type:" + t, t]), ...Object.entries(filter.ivs).map(([s, v]) => ["iv:" + s, `${SHORT[ref.stats.indexOf(s)]} ${v}+`]), ...Object.keys(MORE).filter(k => filter[k]).map(k => ["more:" + k, MORE[k][0](filter[k])])];
+  $("#active").innerHTML = on.length ? on.map(([k, n]) => `<button class="chip off" data-off="${k}" aria-label="Remove ${esc(n)}">${esc(n)} ×</button>`).join("") + `<button class="btn link" id="f-clear">Clear all</button>` : "";
+  $$("[data-off]").forEach(b => b.onclick = () => { const [what, k] = b.dataset.off.split(":"); what === "iv" ? delete filter.ivs[k] : what === "more" ? filter[k] = "" : filter[what + "s"] = filter[what + "s"].filter(x => x !== k); filter.show = 60; boxView(); });
+  if ($("#f-clear")) $("#f-clear").onclick = () => { Object.assign(filter, NO_FILTER()); boxView(); };
+}
 function rows() {
-  const q = filter.text.trim().toLowerCase(), kinds = KINDS.filter(k => filter.kinds.includes(k[0])).map(k => k[2]), least = Object.entries(filter.ivs).map(([k, v]) => [ref.stats.indexOf(k), v]);
-  const list = state.pokemon.filter(p => (!filter.account || p.account_id == filter.account) && kinds.every(k => k(p)) && (!filter.nature || p.nature === filter.nature) && (!filter.gender || p.gender === filter.gender) && least.every(([i, v]) => p.ivs[i] >= v) && (!q || [p.species, p.nature, p.ability, p.note, ...p.moves].join(" ").toLowerCase().includes(q))).sort(SORTS[filter.sort][1]);
+  active();
+  const q = filter.text.trim().toLowerCase(), chosen = KINDS.filter(k => filter.kinds.includes(k[0])), more = Object.entries(MORE).filter(([k]) => filter[k]), least = Object.entries(filter.ivs).map(([k, v]) => [ref.stats.indexOf(k), v]);
+  const list = state.pokemon.filter(p => (!filter.account || p.account_id == filter.account) && chosen.every(k => k[2](p) || k[3] && chosen.some(o => o[3] === k[3] && o[2](p))) && (!filter.types.length || filter.types.some(t => species[p.species]?.types.includes(t))) && more.every(([k, [, test]]) => test(p, filter[k])) && least.every(([i, v]) => p.ivs[i] >= v) && (!q || [p.species, p.nature, p.ability, p.note, ...p.moves].join(" ").toLowerCase().includes(q))).sort(SORTS[filter.sort][1]);
   $("#list").innerHTML = list.length ? `<p class="muted small">${list.length.toLocaleString("en-US")} Pokémon${filter.kinds.includes("material") ? ". Plans may use these up. Everything else is protected or can't breed" : ""}. Is something wrong? Press a Pokémon to edit it.</p><div class="cards">${list.slice(0, filter.show).map(p => `<button class="card" data-e="${p.id}"><span class="top tint" style="${tint(p.species)}"><span><span class="title">${p.shiny ? STAR + " " : ""}${p.alpha ? MARK + " " : ""}${esc(p.species)} ${sex(p.gender)}</span><br><span class="small">${p.level ? "Level " + p.level : ""}</span></span>${face(p.species, "", p.shiny)}</span>
       <span class="body">${strip(p.ivs, is31, true)}<span class="small"><b>${esc(p.nature)}</b>${p.ability ? `, ${esc(p.ability)}${p.hidden ? ` ${GEM}` : ""}` : p.hidden ? `, ${GEM}` : ""}</span><span class="small muted">${esc(p.moves.join(", "))}</span>${tags(p) ? `<span class="chips">${tags(p)}</span>` : ""}<span class="small muted foot">${esc(account(p.account_id))}<span class="edit">Edit</span></span></span></button>`).join("")}</div>${list.length > filter.show ? `<div style="text-align:center;margin-top:20px"><button class="btn" id="load">Show more</button></div>` : ""}`
     : state.pokemon.length ? `<p class="muted">No Pokémon match.</p>` : `<h3>No Pokémon yet</h3><p class="muted">Import a recording of your PC box to add them all at once.</p>`;

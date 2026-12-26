@@ -92,6 +92,7 @@ class Reference:
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
         self.species = {s["name"]: s for s in raw["species"]}
         self.by_id = {s["id"]: s for s in raw["species"]}
+        self.move_types = raw["move_types"]
         self.moves, self.abilities = raw["moves"], raw["abilities"]
         self.lines = {}
         for s in raw["species"]:

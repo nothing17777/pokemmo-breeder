@@ -89,7 +89,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-14, file: Apple-chip }
+          - { os: macos-26, file: Apple-chip }
           - { os: macos-15, file: Apple-chip }
           - { os: macos-15-intel, file: Intel }
     runs-on: ${{ matrix.os }}

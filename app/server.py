@@ -30,10 +30,10 @@ def reference():
         line = REF.line(s["name"])
         ok = bool(REF.breedable(line)) and s["name"] != "Ditto"
         species.append({"id": s["id"], "name": s["name"], "line": line, "male": s["male"], "groups": s["groups"], "abilities": s["abilities"],
-                        "hidden": s["hidden"], "breeds": s["breeds"], "target": ok,
+                        "hidden": s["hidden"], "breeds": s["breeds"], "target": ok, "types": s["types"], "from": s["from"], "baby": s["baby"],
                         "egg": sorted(REF.egg_moves(line)) if ok else [],
                         "natural": sorted(REF.natural(line, upto=s["name"])) if ok else []})
-    return {"species": species, "moves": REF.moves, "natures": NATURES, "raid": RAID, "power": POWER, "stats": STATS, "stat_names": STAT_NAMES}
+    return {"species": species, "moves": REF.moves, "move_types": REF.move_types, "natures": NATURES, "raid": RAID, "power": POWER, "stats": STATS, "stat_names": STAT_NAMES}
 
 
 class App(BaseHTTPRequestHandler):

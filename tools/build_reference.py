@@ -29,6 +29,8 @@ TMS = [468,337,473,347,46,92,258,339,474,237,241,269,58,59,63,113,182,240,477,21
        86,360,14,522,244,523,524,157,404,525,526,398,138,447,207,365,369,164,430,433,528,249,555,
        15,19,57,70,127,291]
 
+TYPES = "Normal Fighting Flying Poison Ground Rock Bug Ghost Steel Fire Water Grass Electric Psychic Ice Dragon Dark".split()
+
 
 def rows(name):
     with open(SRC / "pokeapi" / name, newline="", encoding="utf-8") as fh:
@@ -89,8 +91,10 @@ def main(rom):
             "egg": [moves[x] for x in eggs[1:1 + eggs[0]]], "level": lvl,
             "tm": [moves[t] for n, t in enumerate(TMS) if bits >> n & 1],
             "atk": stat[i, 2], "spa": stat[i, 4], "stats": [stat[i, k] for k in range(1, 7)],
+            "types": list(dict.fromkeys([TYPES[p[6]], TYPES[p[7]]])),
         })
-    ref = {"species": out, "moves": sorted({m for k, m in moves.items() if k <= 559}),
+    kind = {int(r["id"]): int(r["type_id"]) for r in rows("moves.csv")}
+    ref = {"species": out, "move_types": {m: TYPES[kind[k] - 1 if kind[k] <= 17 else 0] for k, m in sorted(moves.items()) if k <= 559}, "moves": sorted({m for k, m in moves.items() if k <= 559}),
            "abilities": sorted({a for k, a in abilities.items() if k <= 164})}
     (ROOT / "data" / "reference.json").write_text(json.dumps(ref, ensure_ascii=False, separators=(",", ":")))
     print(len(out), "species")
