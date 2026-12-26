@@ -20,6 +20,8 @@ codesign --verify --deep --strict "$APP"
 case "$ARCH" in arm64) KIND=Apple-chip ;; *) KIND=Intel ;; esac
 STAGE="$(mktemp -d)"
 cp -R "$APP" "$STAGE/"; ln -s /Applications "$STAGE/Applications"
+# How the window looks when opened: the app on the left, Applications on the right. Saved by Finder.
+cp packaging/mac/window-layout "$STAGE/.DS_Store"
 hdiutil create -quiet -ov -volname "PokeMMO Breeder" -srcfolder "$STAGE" -format UDZO "dist/PokeMMO-Breeder-Mac-$KIND.dmg"
 rm -rf "$STAGE"
 ls -lh dist/*.dmg
