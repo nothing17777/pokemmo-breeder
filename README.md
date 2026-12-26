@@ -53,7 +53,7 @@ The app also works out each Pokémon's stats from what it read and marks the IVs
 
 ## Code
 
-`app/planner.py` search and odds · `app/overview.py` the What can I breed? search · `app/screenshot.py`, `app/recording.py`, `app/ocr.swift` import · `app/store.py` database · `app/server.py` web server · `web/` interface · `tools/build_reference.py` rebuilds `data/reference.json`
+`app/planner.py` search and odds · `app/overview.py` the What can I breed? search · `app/screenshot.py`, `app/recording.py`, `app/ocr.swift` import · `app/store.py` database · `app/server.py` web server · `web/` interface · `tools/build_reference.py` rebuilds `data/reference.json` · `site/` the website, with a demo that runs the same planner in the browser (`tools/build_demo.py`)
 
 **Run it from the code:** `python3 -m app.server` (Python 3.9 or newer, nothing to pip install). On a Mac, importing also needs Apple's command line tools. Your list is then in `data/my-pokemon.db`.
 
