@@ -1,0 +1,110 @@
+# Tries the released apps, and the scanner on different kinds of recordings. Start it by hand on the Actions page.
+name: Try everything
+on:
+  push:
+    branches: [more-tests]
+  workflow_dispatch:
+permissions:
+  contents: read
+env: { PYTHONIOENCODING: utf-8, GH_TOKEN: "${{ github.token }}" }
+defaults:
+  run: { shell: bash }
+jobs:
+  recordings:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: bash tools/recordings.sh recordings
+      - uses: actions/upload-artifact@v4
+        with: { name: recordings, path: recordings }
+  windows-scanner:
+    needs: recordings
+    strategy:
+      fail-fast: false
+      matrix:
+        video: [gamebar-1080p.mp4, small-window.mp4, big-4k.mp4, thirty-fps.mp4, blurry.mp4, washed-out.mp4, obs.mkv, moved-window.mp4]
+    runs-on: windows-latest
+    steps:
+      - &code
+        uses: actions/checkout@v4
+      - &python
+        uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - &get
+        uses: actions/download-artifact@v4
+        with: { name: recordings, path: recordings }
+      - run: dotnet build app/windows/ocr.csproj -c Release -o build/reader
+      - &parts
+        name: Turn on video and text reading
+        shell: pwsh
+        run: |
+          if (Get-Command Install-WindowsFeature -ErrorAction SilentlyContinue) { Install-WindowsFeature Server-Media-Foundation | Out-Null }
+          Get-WindowsCapability -Online -Name "Language.OCR*en-US*" | Where-Object State -ne Installed | Add-WindowsCapability -Online | Out-Null
+      - run: python tools/check_reader.py build/reader/ocr.exe out "recordings/${{ matrix.video }}"
+        env: { BREEDER_DEBUG: "1" }
+      - &keep
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ runner.os }}-${{ matrix.video }}", path: out/shots.txt }
+  mac-scanner:
+    needs: recordings
+    strategy:
+      fail-fast: false
+      matrix:
+        video: [gamebar-1080p.mp4, small-window.mp4, big-4k.mp4, thirty-fps.mp4, blurry.mp4, washed-out.mp4, moved-window.mp4]
+    runs-on: macos-15
+    steps:
+      - *code
+      - *python
+      - *get
+      - run: python -c "from app.screenshot import tool; print(tool())"
+      - run: python tools/check_reader.py build/ocr out "recordings/${{ matrix.video }}"
+      - *keep
+  windows-app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - *code
+      - *python
+      - *parts
+      - run: python -m unittest discover tests
+      - run: gh release download --pattern '*Windows.exe' --dir dl --repo "$GITHUB_REPOSITORY"
+      - name: Install it and use it
+        shell: pwsh
+        run: |
+          (Get-CimInstance Win32_OperatingSystem).Caption
+          Start-Process dl/PokeMMO-Breeder-Windows.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
+          $app = "$env:LOCALAPPDATA\Programs\PokeMMO Breeder\Breeder.exe"
+          Start-Process $app
+          python tools/try_app.py import; if ($LASTEXITCODE) { exit 1 }
+          Get-Process Breeder, msedge -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
+          Start-Process $app
+          python tools/try_app.py still-there; if ($LASTEXITCODE) { exit 1 }
+  mac-app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-14, file: Apple-chip }
+          - { os: macos-15, file: Apple-chip }
+          - { os: macos-15-intel, file: Intel }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - *code
+      - *python
+      - run: python -m unittest discover tests
+      - run: gh release download --pattern "*Mac-${{ matrix.file }}.dmg" --dir dl --repo "$GITHUB_REPOSITORY"
+      - name: Install it and use it
+        run: |
+          sw_vers -productVersion
+          hdiutil attach dl/*.dmg -mountpoint /tmp/disk -nobrowse -quiet
+          cp -R "/tmp/disk/PokeMMO Breeder.app" /Applications/
+          open "/Applications/PokeMMO Breeder.app"
+          python tools/try_app.py import
+          osascript -e 'quit app "PokeMMO Breeder"' || pkill -f "PokeMMO Breeder.app/Contents/MacOS"; sleep 3
+          open "/Applications/PokeMMO Breeder.app"
+          python tools/try_app.py still-there

@@ -1,6 +1,6 @@
 """Reads media/sample-recording.mp4 and compares it with the 372 Pokemon that are really in it.
 
-python tools/check_reader.py <reader program> [output folder]
+python tools/check_reader.py <reader program> [output folder] [another copy of the recording]
 """
 import collections
 import json
@@ -17,17 +17,14 @@ from app.reference import Reference
 from app.store import Store
 
 FIELDS = ("species", "level", "gender", "nature", "ability", "ivs", "evs", "moves", "hidden", "alpha", "shiny")
+SAMPLE = ROOT / "media/sample-recording.mp4"
 
-if __name__ == "__main__":
-    ref, start = Reference(), time.time()
-    out = Path(sys.argv[2] if len(sys.argv) > 2 else tempfile.mkdtemp())
-    out.mkdir(exist_ok=True)
-    text = subprocess.run([sys.argv[1], "--video", str(ROOT / "media/sample-recording.mp4"), str(out)], stdout=subprocess.PIPE, text=True, check=True).stdout
-    (out / "shots.txt").write_text(text)
-    found, missed = merge([d for d in map(json.loads, text.splitlines()) if d["type"] == "shot"], ref)
+
+def compare(found, missed, ref, start):
+    """Prints every difference -> how many are completely right."""
     truth = Store(ROOT / "site/demo/demo.sqlite", ref).pokemon()
     flat = lambda p: {f: (p[f] or [0] * 6) if f == "evs" else bool(p[f]) if f in ("hidden", "alpha", "shiny") else p[f] for f in FIELDS}
-    left, wrong, silent, exact, fields = [flat(p) for p in truth], [], 0, 0, collections.Counter()
+    left, silent, exact, fields = [flat(p) for p in truth], 0, 0, collections.Counter()
     drafts = [(flat(f["draft"]), f) for f in found]
     for d, f in list(drafts):
         if d in left:
@@ -47,3 +44,13 @@ if __name__ == "__main__":
     print(dict(fields))
     if len(found) != len(truth) or exact < 0.9 * len(truth):
         sys.exit("The scanner got worse.")
+    return exact
+
+
+if __name__ == "__main__":
+    ref, start = Reference(), time.time()
+    out = Path(sys.argv[2] if len(sys.argv) > 2 else tempfile.mkdtemp())
+    out.mkdir(exist_ok=True)
+    text = subprocess.run([sys.argv[1], "--video", sys.argv[3] if len(sys.argv) > 3 else str(SAMPLE), str(out)], stdout=subprocess.PIPE, text=True, check=True).stdout
+    (out / "shots.txt").write_text(text)
+    compare(*merge([d for d in map(json.loads, text.splitlines()) if d["type"] == "shot"], ref), ref, start)
