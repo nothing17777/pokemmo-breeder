@@ -39,7 +39,7 @@ if __name__ == "__main__":
         bad = {k: (d[k], near[k]) for k in FIELDS if d[k] != near[k]} if near else {"extra": True}
         if near:
             left.remove(near)
-        fields.update(bad)
+        fields.update(list(bad))
         silent += not f["unsure"]
         print("flagged" if f["unsure"] else "SILENT ", d["species"], d["level"], f["box"], f["slot"], bad)
     print("%d found of %d, %d completely right (%.1f%%), %d wrong without a warning, %d reported missed, %.0f seconds" % (
