@@ -131,7 +131,7 @@ def parse(boxes, ref):
             v = six(text)
             if v and all(x <= 252 for x in v) and sum(v) <= 510:
                 draft["evs"] = v
-        elif k.startswith("nature"):
+        elif k.startswith("nature") and not after:        # "Nature Power" is a move
             draft["nature"], sure = match(re.sub(r"^\W*nature\W*", "", text, flags=re.I), NATURES)
             if sure < 1:
                 unsure.add("nature")

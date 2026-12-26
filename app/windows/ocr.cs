@@ -19,7 +19,7 @@ using SharpDX.MediaFoundation;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
 
-class Box { public string Text; public double X, Y, W, H; public int Pink, Blue, Gold, Gem; }
+class Box { public string Text; public double X, Y, W, H; public int Pink, Blue, Gold, Gem; public List<double[]> Words = new List<double[]>(); }
 
 /// Raw pixels (BGRA, top row first).
 class Picture
@@ -141,6 +141,7 @@ static class Program
     {
         double x0 = g.Min(w => w.BoundingRect.Left), x1 = g.Max(w => w.BoundingRect.Right), y0 = g.Min(w => w.BoundingRect.Top), y1 = g.Max(w => w.BoundingRect.Bottom), tall = y1 - y0;
         var b = new Box { Text = string.Join(" ", g.Select(w => w.Text)), X = x0 / p.W, Y = y0 / p.H, W = (x1 - x0) / p.W, H = tall / p.H };
+        foreach (var w in g) b.Words.Add(new[] { w.BoundingRect.Left / p.W, w.BoundingRect.Right / p.W });
         int all = 0, gold = 0, gem = 0;
         for (int y = Math.Max(0, (int)y0); y < Math.Min(p.H, (int)Math.Ceiling(y1)); y++)
             for (int x = Math.Max(0, (int)x0); x < Math.Min(p.W, (int)(x1 + 3 * tall)); x++)
@@ -150,51 +151,85 @@ static class Program
                 if (B > 160 && G > 120 && B - R > 60 && G - R > 40) gem++;
             }
         // The gender sign after the name isn't read as text, and it's a little taller than the letters.
+        // Only the first coloured shape counts: other coloured things sit further right.
         if (b.Text.StartsWith("L"))
-            for (int y = Math.Max(0, (int)(y0 - 0.3 * tall)); y < Math.Min(p.H, (int)(y1 + 0.3 * tall)); y++)
-                for (int x = Math.Max(0, (int)(x0 + 0.6 * (x1 - x0))); x < Math.Min(p.W, (int)(x1 + 3 * tall)); x++)
-                { int R, G, B; p.Rgb(x, y, out R, out G, out B); if (R > 170 && R - G > 70 && B > G) b.Pink++; if (B > 170 && B - R > 70) b.Blue++; }
+        {
+            int stop = Math.Min(p.W, (int)(x1 + 3 * tall)); bool seen = false;
+            for (int x = Math.Max(0, (int)(x0 + 0.6 * (x1 - x0))); x < stop; x++)
+                for (int y = Math.Max(0, (int)(y0 - 0.3 * tall)); y < Math.Min(p.H, (int)(y1 + 0.3 * tall)); y++)
+                {
+                    int R, G, B; p.Rgb(x, y, out R, out G, out B); bool pink = R > 170 && R - G > 70 && B > G, blue = B > 170 && B - R > 70;
+                    if (pink) b.Pink++; if (blue) b.Blue++;
+                    if ((pink || blue) && !seen) { seen = true; stop = Math.Min(stop, (int)(x + tall)); }
+                }
+        }
         b.Gold = all > 0 ? gold * 100 / all : 0; b.Gem = (int)(gem * 100 / Math.Max(1, tall * tall));
         return b;
     }
 
-    /// Windows sometimes skips a label or a whole line. Every row has a fixed place, so put skipped labels
-    /// back and read any skipped value by itself.
+    /// Windows sometimes skips a label, a whole line or a few letters of one. Every row has a fixed place, so put
+    /// skipped labels back, and read a row again by itself when the words found don't cover all that's written there.
     static readonly string[] Labels = { "Stats:", "IVs:", "EVs:", "Nature:", "Ability:" };
+    static int again;
     static void Fill(Picture panel, List<Box> boxes)
     {
-        Func<double, double, double, bool> any = (x0, x1, mid) => boxes.Any(b => b.X > x0 && b.X < x1 && Math.Abs(b.Y + b.H / 2 - mid) < 0.03);
         for (int i = 0; i < Labels.Length; i++)
         {
             double mid = 0.143 + 0.0816 * i; var name = Labels[i].Substring(0, 3);
             boxes.RemoveAll(b => b.X < 0.2 && b.X + b.W < 0.27 && Math.Abs(b.Y + b.H / 2 - mid) < 0.03 && !b.Text.StartsWith(name));
-            if (!any(-1, 0.2, mid)) boxes.Add(new Box { Text = Labels[i], X = i < 3 ? 0.09 : 0.05, Y = mid - 0.0175, W = i < 3 ? 0.1 : 0.16, H = 0.035 });
-            if (!any(0.24, 0.6, mid)) { var b = Strip(panel, 0.262, mid); if (b != null) boxes.Add(b); }
+            if (!boxes.Any(b => b.X < 0.2 && Math.Abs(b.Y + b.H / 2 - mid) < 0.03)) boxes.Add(new Box { Text = Labels[i], X = i < 3 ? 0.09 : 0.05, Y = mid - 0.0175, W = i < 3 ? 0.1 : 0.16, H = 0.035 });
+            Row(panel, boxes, 0.262, mid, i < 3 ? "" : " ", false);
         }
-        for (int i = 0; i < 4; i++)
-        {
-            double mid = 0.712 + 0.0768 * i;
-            if (!any(0.19, 0.4, mid)) { var b = Strip(panel, 0.205, mid); if (b != null) boxes.Add(b); }
-        }
+        for (int i = 0; i < 4; i++) Row(panel, boxes, 0.205, 0.712 + 0.0768 * i, " ", true);
     }
-    static Box Strip(Picture panel, double x, double mid)
+    static void Row(Picture panel, List<Box> boxes, double x, double mid, string gap, bool move)
     {
-        var strip = panel.Crop(new RectangleF((float)(x * panel.W), (float)((mid - 0.036) * panel.H), (float)(0.62 * panel.W), (float)(0.072 * panel.H)));
-        if (strip == null) return null;
-        int bright = 0; for (int i = 0; i < strip.D.Length; i += 4) if (Math.Max(strip.D[i], Math.Max(strip.D[i + 1], strip.D[i + 2])) > 150) bright++;
-        if (bright < 0.004 * strip.W * strip.H) return null;        // nothing written there, like a missing fourth move
+        int left = (int)(x * panel.W);
+        var strip = panel.Crop(new RectangleF(left, (float)((mid - 0.036) * panel.H), (float)(0.62 * panel.W), (float)(0.072 * panel.H)));
+        if (strip == null) return;
+        // Which columns have writing in them. The Hidden Ability gem and anything after it isn't writing.
+        var ink = new bool[strip.W]; int bright = 0, end = strip.W, last = -1;
+        for (int c = 0; c < end; c++)
+            for (int y = 0; y < strip.H; y++)
+            {
+                int R, G, B; strip.Rgb(c, y, out R, out G, out B);
+                if (B > 160 && G > 120 && B - R > 60 && G - R > 40) { end = c - 1; break; }
+                if (c > 0.015 * panel.W && Math.Max(R, Math.Max(G, B)) > 150) { ink[c] = true; bright++; }
+            }
+        for (int c = 0; c < strip.W; c++)
+        {
+            if (c >= end || last >= 0 && c - last > 0.08 * panel.W) ink[c] = false;
+            if (ink[c]) last = c;
+        }
+        if (last < 0 || bright < 0.004 * strip.W * strip.H) return;        // nothing written there, like a missing fourth move
+        double pad = 0.006 * panel.W; int total = ink.Count(v => v);
+        Func<IEnumerable<double[]>, double> covered = words => { var w = words.ToList(); int n = 0; for (int c = 0; c < ink.Length; c++) if (ink[c] && w.Any(q => c >= q[0] - pad && c <= q[1] + pad)) n++; return (double)n / total; };
+        var old = boxes.Where(b => b.X > x - 0.02 && b.X < x + 0.62 && Math.Abs(b.Y + b.H / 2 - mid) < 0.03).OrderBy(b => b.X).ToList();
+        double best = covered(old.SelectMany(b => b.Words).Select(q => new[] { q[0] * panel.W - left, q[1] * panel.W - left }));
+        if (best >= 0.96) return;
+        Interlocked.Increment(ref again);
         // Text reading works better with empty space around the line.
         int edge = strip.H; var room = new Picture { W = strip.W + 2 * edge, H = strip.H + 2 * edge }; room.D = new byte[room.W * room.H * 4];
         for (int i = 0; i < room.D.Length; i += 4) { room.D[i] = 28; room.D[i + 1] = 26; room.D[i + 2] = 24; }
         for (int y = 0; y < strip.H; y++) Buffer.BlockCopy(strip.D, y * strip.W * 4, room.D, ((y + edge) * room.W + edge) * 4, strip.W * 4);
-        foreach (var tall in new[] { 100.0, 70.0, 140.0, 50.0 })
+        Box pick = null;
+        foreach (var tall in new[] { 100.0, 70.0, 140.0, 50.0, 85.0, 120.0 })
         {
-            var got = Read(room, tall / (0.0775 * panel.H)).Where(b => b.H * room.H > 0.2 * strip.H).OrderBy(b => b.X).ToList();
-            var text = string.Join(" ", got.Select(b => b.Text));
-            if (text.Length > 2) return new Box { Text = text, X = x + 0.02, Y = mid - 0.0175, W = 0.3, H = 0.035, Gold = got.Max(b => b.Gold), Gem = got.Max(b => b.Gem) };
+            var got = Read(room, tall / (0.0775 * panel.H)).Where(b => b.H * room.H > 0.2 * strip.H && b.X * room.W - edge <= last).OrderBy(b => b.X).ToList();
+            if (got.Count == 0) continue;
+            double now = covered(got.SelectMany(b => b.Words).Select(q => new[] { q[0] * room.W - edge, q[1] * room.W - edge }));
+            if (now <= best) continue;
+            best = now;
+            pick = new Box { Text = string.Join(gap, got.Select(b => b.Text)), X = x + 0.02, Y = mid - 0.0175, W = 0.3, H = 0.035, Gold = got.Max(b => b.Gold), Gem = got.Max(b => b.Gem) };
+            if (best >= 0.96) break;
         }
-        // Something is written there, so never pass over it in silence.
-        return new Box { Text = "unreadable", X = x + 0.02, Y = mid - 0.0175, W = 0.3, H = 0.035 };
+        if (pick != null)
+        {
+            foreach (var b in old) { pick.Gem = Math.Max(pick.Gem, b.Gem); boxes.Remove(b); }
+            boxes.Add(pick);
+        }
+        // Something is still unread there, so never pass over it in silence.
+        if (best < 0.9 && (move || pick == null && old.Count == 0)) boxes.Add(new Box { Text = "unreadable", X = x + 0.1, Y = mid - 0.0175, W = 0.2, H = 0.035 });
     }
 
     static Layout FindLayout(Picture f)
@@ -378,6 +413,7 @@ static class Program
         if (cur != null) Finish(cur, dir);
         if (Environment.GetEnvironmentVariable("BREEDER_DEBUG") != null) Console.Error.WriteLine("frames " + tick + " watched in " + clock.ElapsedMilliseconds / 1000 + " s");
         Task.WaitAll(work.ToArray());
+        if (Environment.GetEnvironmentVariable("BREEDER_DEBUG") != null) Console.Error.WriteLine("rows read again " + again);
         Emit("{\"type\": \"end\", \"found\": true}");
     }
 
