@@ -55,7 +55,7 @@ if __name__ == "__main__":
             for r in rows:
                 if r["count"]:
                     least = 30 if role.startswith("raid") else 31
-                    name, ivs = r["final"] if role else r["line"], {s: least for s in r["stats"]}
+                    name, ivs = r["line"], {s: least for s in r["stats"]}
                     jobs.append(("|".join([name, role, str(alpha).lower()] + [str(ivs.get(s, "")) for s in STATS]),
                                  dict(base, species=name, nature=role, ivs=ivs, moves=[], ability="", gender="")))
             print(role or "Everything", alpha, len(rows), flush=True)

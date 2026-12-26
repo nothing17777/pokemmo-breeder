@@ -8,7 +8,7 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import export, game, overview, pictures, recording, screenshot, shiny
+from . import export, game, hunt, overview, pictures, recording, screenshot, shiny
 from .planner import DEFAULTS, Planner, PlanError, pair_odds
 from .places import DB, PICTURES, ROOT
 from .reference import NATURES, POWER, STAT_NAMES, STATS, Reference, gift, raid, raider_natures, support, trained
@@ -205,7 +205,7 @@ class App(BaseHTTPRequestHandler):
         return self.state()
 
     def api_import_export(self, b):
-        self.store.save_export(b["account_id"], b["pokemon"], b.get("ot"))
+        self.store.save_export(b["account_id"], b["pokemon"], b.get("ot"), b.get("gone") or ())
         return self.state()
 
     def api_delete_pokemon(self, b):
@@ -255,6 +255,13 @@ class App(BaseHTTPRequestHandler):
         mons = [p for p in self.store.pokemon() if p["shiny"] and (not b.get("accounts") or p["account_id"] in b["accounts"])]
         return shiny.pairs(REF, mons, dict(DEFAULTS, **self.store.settings()), {a["id"]: a["ot"] for a in self.store.accounts()},
                            b.get("want") or STATS, shiny.wanted(b.get("nature"), RAID))
+
+    def api_hunt(self, b):
+        if b.get("species") not in REF.species:
+            raise ValueError("Choose which Pokémon you want as a shiny.")
+        mons = [dict(p, raid=bool(self.role(p) or p["raider"] == "support" and not p["stock"])) for p in self.store.pokemon()
+                if not b.get("accounts") or p["account_id"] in b["accounts"]]
+        return hunt.hunt(REF, b["species"], mons, {a["id"]: a["ot"] for a in self.store.accounts()})
 
     def api_show_export(self, b):
         return {"found": export.show()}

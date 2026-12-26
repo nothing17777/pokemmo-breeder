@@ -175,7 +175,7 @@ class Store:
         except sqlite3.IntegrityError:
             raise ValueError("Choose which account these are on.")
 
-    def save_export(self, account_id, mons, ot=None):
+    def save_export(self, account_id, mons, ot=None, gone=()):
         """From the game's export. One with an id is already in the list: it gets the game's details, and keeps the player's own marks and notes."""
         rows = []
         for d in mons:
@@ -194,6 +194,8 @@ class Store:
                         raise ValueError("Your list changed in the meantime. Import the file again.")
                 else:
                     c.execute("INSERT INTO pokemon(%s) VALUES (%s)" % (",".join(FIELDS), ",".join("?" * len(FIELDS))), [r[f] for f in FIELDS])
+            for id in gone:          # ones the player said they no longer have
+                c.execute("DELETE FROM pokemon WHERE id=? AND account_id=?", (id, account_id))
             if ot is not None:
                 c.execute("UPDATE accounts SET ot=? WHERE id=?", (str(ot).strip()[:40] or None, account_id))
         self.run(write)

@@ -7,8 +7,10 @@ What the game guarantees (from the text of its own breeding screen):
   * a Power item guarantees the holder's IV in one stat.
   * an Everstone guarantees the holder's nature.
   * an egg move known by EITHER parent is inherited.
-  * the main parent (mother, or whoever is with Ditto) must have the hidden
-    ability for the child to have a chance at it.
+  * a child inherits the hidden ability of any parent from its own family
+    (developers' changelog, 24 June 2022). A Ditto's doesn't count.
+  * Nidoran and Volbeat/Illumise: the gender chosen for the egg decides the
+    species (changelog, 17 March 2020), whichever of the two the parent is.
   * both parents are used up, and each holds one item.
 
 A wanted Pokemon is a "need": a set of stats, plus nature, moves and hidden
@@ -32,12 +34,14 @@ INF = float("inf")
 BUY = 1_000_000          # an outside Pokemon with one wanted trait
 BUY_PLAIN = 300_000      # an outside Pokemon wanted only for its species
 STEP = 1_000
-HA_CHANCE = 0.6          # community estimate, not an official number
 DEFAULTS = {"power_item": 10_000, "everstone": 5_000}    # both are used up; Everstone is a rough market price
 
 
 class PlanError(ValueError):
     pass
+
+
+SIBLINGS, SIBLING_FEE = {*SIBLING_MOTHER, *SIBLING_MOTHER.values()}, 5_000
 
 
 def gender_fee(male, gender):
@@ -55,6 +59,11 @@ class Kind:
         self.label, self.buy, self.lines = label, buy, set(lines)
         self.owned = {"F": [], "M": [], "N": []}
         self.source = False
+        self.mother = None       # the sister family, whose mothers can hatch this one too
+
+    def fee(self, gender):
+        """What choosing the baby's gender costs. For Nidoran and the like it always has to be chosen: it decides the species."""
+        return SIBLING_FEE if self.lines & SIBLINGS else 0 if gender in "AN" else gender_fee(self.male, gender)
 
     @property
     def genders(self):
@@ -132,6 +141,8 @@ class Planner:
         owned_lines = {ref.line(p["species"]) for p in self.pokemon if p["species"] != "Ditto"}
         if line is not None:
             self.target = add(line, buy=allow_buy, alone=True)
+            if line in SIBLING_MOTHER and SIBLING_MOTHER[line] in owned_lines:
+                self.target.mother = add(SIBLING_MOTHER[line], alone=True)
         else:
             self.target = None
 
@@ -157,7 +168,7 @@ class Planner:
                 wide |= more
             for ln in owned_lines:
                 if ref.groups(ln) & wide and ref.male(ln) is not None:
-                    add(ln)
+                    add(ln, alone=ln in SIBLINGS)
             if allow_buy:
                 for ln in relays:
                     add(ln, buy=True)
@@ -233,9 +244,8 @@ class Planner:
         mv = need & self.mv_mask
         singles = [1 << i for i in range(self.mv_shift, self.mv_shift + self.m) if mv >> i & 1]
         parts = {0, mv} | set(singles) | {mv ^ s for s in singles}
-        cost = STEP + (15_000 if ha else 0)
-        return [(m | part | ha, p | (mv ^ part), im, ip, c + cost)
-                for (m, p, im, ip, c), part in product(base, parts)]
+        return [(m | part | (0 if other else ha), p | (mv ^ part) | (ha if other else 0), im, ip, c + STEP)
+                for (m, p, im, ip, c), part in product(base, parts) for other in ((False, True) if ha else (False,))]
 
     # ------------------------------------------------------------ cost table
 
@@ -313,9 +323,9 @@ class Planner:
             for g in kd.genders:
                 c = kd.cand[g][s]
                 own = self._price(c[0]) if c else INF
-                kd.cost[g][s] = min(own, buy, b + gender_fee(kd.male, g))
+                kd.cost[g][s] = min(own, buy, b + kd.fee(g))
                 best = min(best, own, buy)
-            kd.cost["A"][s] = min(best, b)
+            kd.cost["A"][s] = min(best, b + kd.fee("A"))
         changed = False
         if "M" in kd.cost:
             v = kd.cost["M"][s]
@@ -337,12 +347,13 @@ class Planner:
         if kd.male is None:
             N = kd.cost["N"]
             for main, partner, _, _, c in self.splits[s]:
-                v = N[main] + N[partner & ~self.ha_bit] + c
+                v = N[main] + N[partner] + c
                 if v < best:
                     best = v
-        if "F" in kd.cost:
-            F = kd.cost["F"]
-            for g in kd.groups:
+        mum = kd if "F" in kd.cost else kd.mother
+        if mum:
+            F = mum.cost["F"]
+            for g in mum.groups:
                 M = self.GM[g]
                 for main, partner, _, _, c in self.splits[s]:
                     v = F[main] + M[partner] + c
@@ -375,7 +386,7 @@ class Planner:
             if p:
                 options.append((self._price(p), "own", p))
         if (id(kd), s) not in self._path and (id(kd), s) not in self._dead:
-            options.append((kd.breed[s] + (0 if g in "AN" else gender_fee(kd.male, g)), "breed", None))
+            options.append((kd.breed[s] + kd.fee(g), "breed", None))
         options.append((self._buy(kd, s), "buy", None))
         return min(options, key=lambda o: o[0])
 
@@ -421,9 +432,10 @@ class Planner:
         pairs = []
         if kd.male is None:
             pairs.append((kd, "N", [kd], "N"))
-        if "F" in kd.genders:
-            partners = [q for q in self.kinds if q.groups & kd.groups and "M" in q.genders]
-            pairs.append((kd, "F", partners, "M"))
+        mum = kd if "F" in kd.genders else kd.mother
+        if mum:
+            partners = [q for q in self.kinds if q.groups & mum.groups and "M" in q.genders]
+            pairs.append((mum, "F", partners, "M"))
         memo = {}
         def est(k2, g2, s2):
             key = (id(k2), g2, s2)
@@ -442,10 +454,9 @@ class Planner:
                 if a == INF or (best and a >= best[0]):
                     continue
                 for q in partners:
-                    want = partner & ~(self.ha_bit if q is kd else 0)
-                    if best and a + q.cost[pg][want] >= best[0]:
+                    if best and a + q.cost[pg][partner] >= best[0]:
                         continue
-                    v = a + est(q, pg, want)
+                    v = a + est(q, pg, partner)
                     if v < INF and (best is None or v < best[0]):
                         best = (v, mk, mg, q, pg, main, partner, im, ip)
         if best is None:
@@ -470,16 +481,18 @@ class Planner:
             second = first and read_partner()
         if not first or not second:
             return None
+        if g == "A" and kd.lines & SIBLINGS:
+            g = kd.genders[0]
         return {"how": "breed", "need": s_eff, "kind": kd, "gender": g, "teach": teach,
                 "main": first, "partner": second, "items": [im, ip],
-                "fee": 0 if g in "AN" else gender_fee(kd.male, g)}
+                "fee": kd.fee(g)}
 
     def _score(self, tree):
         if tree["how"] == "own":
             return self.worth[tree["pokemon"]["id"]]
         if tree["how"] == "buy":
             return self._buy(tree["kind"], tree["need"]) if tree["kind"] else self._buy_ditto(tree["need"])
-        cost = STEP + tree["fee"] + (15_000 if self.hidden and tree["need"] & self.ha_bit else 0)
+        cost = STEP + tree["fee"]
         cost += sum(self.prices["everstone"] if i == "E" else self.prices["power_item"] for i in tree["items"] if i)
         return cost + self._score(tree["main"]) + self._score(tree["partner"])
 
@@ -577,8 +590,8 @@ class Planner:
             raise PlanError("%s can't have the ability %s." % (species, ability))
         hidden = bool(ability) and ability == t["hidden"]
         if hidden:
-            notes.append("The main parent must have the hidden ability at every step. Passing it is a "
-                         "chance (players report about 60%), so a miss uses up both parents.")
+            notes.append("The baby inherits the hidden ability from a parent of its own family, so every step keeps one. "
+                         "If it hatches with a normal ability active, an Ability Pill switches it.")
         elif ability and len(t["abilities"]) > 1:
             notes.append("%s isn't guaranteed. If the baby has the other ability, an Ability Pill switches it." % ability)
         if t["male"] in (0.0, 1.0) and ref.male(line) not in (0.0, 1.0, None):
@@ -595,13 +608,10 @@ class Planner:
         for m in breed:
             if any(m in s["egg_item"] for s in ref.lines[line]):
                 notes.append("%s only passes on while a parent holds an item (a Light Ball in the original games), which this plan doesn't account for." % m)
-        if line in SIBLING_MOTHER:
-            notes.append("A mother %s can also hatch a %s, but which one you get is random, so this plan uses Ditto instead."
-                         % (ref.by_id[SIBLING_MOTHER[line]]["name"], base["name"]))
-        for brother, sister in SIBLING_MOTHER.items():
-            if line == sister:
-                notes.append("A mother %s can hatch either %s or %s at random. Each breed here can give the wrong one, "
-                             "and both parents are used up." % (base["name"], base["name"], ref.by_id[brother]["name"]))
+        if line in SIBLINGS:
+            both = [ref.by_id[k]["name"] for pair in SIBLING_MOTHER.items() if line in pair for k in pair]
+            notes.append("%s and %s hatch from the same parents, and the gender decides which. Always choose %s at the daycare."
+                         % (*both, "male" if base["male"] == 1 else "female"))
         genders = Kind(None, base["male"], 0, 0, "").genders
         want = gender if gender in genders else "A"
 
@@ -769,7 +779,9 @@ class Planner:
                     rng.append(y)
                 else:
                     rng.append([min(x[0], y[0]), max(x[1], y[1])])
-            line = a["line"] if a["line"] is not None else None
+            line, kd = a["line"], node["kind"]
+            if kd and kd.mother and line in kd.mother.lines:
+                line = next(iter(kd.lines))        # the sister family's mother, with the other gender chosen
             name = self.ref.by_id[line]["name"] if line else a["species"] if a["species"].startswith("baby of") else "baby of " + a["species"]
             baby = self.ref.by_id[line] if line else None
             d.update(species=name, line=line, range=rng, items=items, fee=node["fee"], main=a, partner=b,
@@ -796,12 +808,10 @@ class Planner:
         power = sum(n for k, n in items.items() if k != "Everstone")
         stones = items.get("Everstone", 0)
         fees = sum(s["fee"] for s in steps)
-        ha_steps = sum(s["hidden"] for s in steps)
         return {"tree": root, "breeds": len(steps), "buys": buys, "trades": trades, "home": home, "items": items,
                 "uses": used, "fees": fees, "stats": root["stats"], "nature": root["nature"],
                 "moves": root["moves"], "hidden": root["hidden"],
-                "cost": fees + power * self.prices["power_item"] + stones * self.prices["everstone"],
-                "ha_odds": round(HA_CHANCE ** ha_steps, 3) if ha_steps else None}
+                "cost": fees + power * self.prices["power_item"] + stones * self.prices["everstone"]}
 
 
 # ------------------------------------------------------------- one exact pair
@@ -874,11 +884,13 @@ def pair_odds(ref, a, b, item_a=None, item_b=None, mins=None):
         success += p_all / len(picks)
     line = ref.line(main["species"])
     base = ref.by_id[line]
-    babies = [base["name"]] + [ref.by_id[k]["name"] for k, v in SIBLING_MOTHER.items() if v == line and main["gender"] == "F"]
+    babies = [base["name"]] + [ref.by_id[v if line == k else k]["name"] for k, v in SIBLING_MOTHER.items() if line in (k, v)]
     known = set(a.get("moves") or []) | set(b.get("moves") or [])
+    # Any parent of the baby's own family passes it (developers' changelog, 24 June 2022).
+    hidden = any(p.get("hidden") and p["species"] != "Ditto" and ref.line(p["species"]) == line for p in (main, other))
     nature = a.get("nature") if item_a == "Everstone" else b.get("nature") if item_b == "Everstone" else None
     return {"problem": None, "baby": " or ".join(babies), "main": main["id"], "nature": nature,
             "egg_moves": sorted(known & ref.egg_moves(line)),
-            "shiny": bool(a.get("shiny")), "hidden": bool(main.get("hidden")), "alpha": bool(a.get("alpha") and b.get("alpha")),
+            "shiny": bool(a.get("shiny")), "hidden": hidden, "alpha": bool(a.get("alpha") and b.get("alpha")),
             "dist": [sorted(([v, round(p, 4)] for v, p in d.items()), reverse=True) for d in dist],
             "success": round(success, 4) if mins else None}

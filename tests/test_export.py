@@ -82,7 +82,9 @@ class Export(unittest.TestCase):
         self.assertEqual(len(now), 2)
         self.assertEqual([now[0][k] for k in ("level", "keep", "raider", "note", "ot", "uid", "account_id")], [100, True, "special", "mine", "Ann", "1", b])
         self.assertEqual([x["ot"] for x in s.accounts()], ["Ann", "Zed"])
-        s.save_export(a, [])                      # nothing said about the name
+        s.save_export(a, [], gone=[old["id"], now[1]["id"]])      # the first one is on B now, so A can't remove it
+        self.assertEqual([p["id"] for p in s.pokemon()], [old["id"]])
+        s.save_export(a, found[1:])                      # nothing said about the name
         s.save_export(b, [], "")                  # not sure
         self.assertEqual([x["ot"] for x in s.accounts()], ["Ann", None])
         with self.assertRaises(ValueError):       # all or nothing

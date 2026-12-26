@@ -16,6 +16,8 @@ Go to **Releases** on the right of this page and download the file for your comp
 
 **Windows:** open the file and press Install. If Windows shows a blue warning, press **More info**, then **Run anyway**. It's the same reason: the app isn't signed.
 
+It runs fine on an ordinary computer. With 2,556 Pokémon the app itself used about 120 MB of memory, and up to about 290 MB for the few seconds a full search takes (measured on a Mac; the window adds some more). 8 GB of RAM is plenty.
+
 Nothing else to install. There's no account and nothing is uploaded: your list stays on your computer.
 
 **To add your Pokémon:**
@@ -33,13 +35,15 @@ It finds PokeMMO wherever it's installed. If it can't, leave the game open and t
 
 ## What it does
 
-- **My Pokémon:** one list per account. Import the game's export or add by hand, and press **Edit** on any Pokémon to correct it. Filter across all accounts by type, raid level, nature, IVs, moves, gender, shiny, Alpha, unlocked Hidden Ability and more. The export also gives each one's OT, so you can filter for your own (6★ raids want four).
+- **My Pokémon:** one list per account. Import the game's export or add by hand, and press **Edit** on any Pokémon to correct it. Filter across all accounts by type, raid level, nature, IVs, moves, gender, shiny, Alpha, unlocked Hidden Ability and more. The export also gives each one's OT, so you can pick one character and see every Pokémon with its OT, whichever account holds it (some raids require your own OT).
 - **What can I breed?** The best IVs each family can reach with what you own. Each card is the cheapest way found, however many breeds it takes. Each row stands alone: breeding one uses up Pokémon another might need. Takes about 10 seconds after your list changes.
   Pick physical or special attackers (the attack they don't use is left out, Speed is always in), or raiders (30 or 31 in two stats plus a fitting nature). A fully grown Pokémon counts as an attacker if that base stat is 80 or more and within 10% of its other attack; Huge Power and Pure Power count double.
 - **Alpha:** the same search using only Alphas, because an egg is an Alpha only if both parents are (Ditto too).
-- **Shiny:** which of your shinies can breed together, what to hold and the IVs to expect, and what to look for when one has no partner. **Plan a breed** also has a Shiny button that uses only shinies.
-- **Plan a breed:** choose IVs, nature, ability and moves. Gives the breeds in order, items, trades between accounts, and what to buy.
+- **Shiny, Hunt a new shiny:** pick a Pokémon and see about how many eggs your boxes can make, which pairs to start with, the chance so far, and how many Dittos, how much money and how many hours a goal takes. It counts your eggs too.
+- **Shiny, Breed my shinies:** which of your shinies can breed together, what to hold and the IVs to expect, and what to look for when one has no partner. **Plan a breed** also has a Shiny button that uses only shinies.
+- **Plan a breed:** pick a family by its lowest form, the one that hatches (searching Hydreigon finds Deino). Choose IVs, nature, ability and moves. Gives the breeds in order, items, trades between accounts, and what to buy.
 - **Check a pair:** exact odds for one breed.
+- **Seven languages:** English, Spanish, Brazilian Portuguese, French, German, Italian and Simplified Chinese, from the menu at the top. Claude (an AI) translated them, so some words may be wrong. If you spot one, please [open an issue](https://github.com/nothing17777/pokemmo-breeder/issues). The texts are in `web/lang/`.
 
 Your list is one file. Copy it to back it up:
 - Mac: `~/Library/Application Support/PokeMMO Breeder/my-pokemon.db`
@@ -49,9 +53,10 @@ It never touches the game: no login, no mods, nothing automated. To find PokeMMO
 
 ## How sure are the rules?
 
-- From the game client's own text: 3 IVs pass and 3 average, Power items, Everstone, egg moves from either parent, hidden ability needs the main parent, Alpha needs both parents.
-- From community guides: gender fees, 60% hidden ability chance, how the three passed IVs are picked.
-- From the client's own data export (Settings, Utilities, Dump Moddable Resources): moves each Pokémon learns by level, TM, tutor and egg, and abilities. Checked against 9,596 moves on 2,528 real Pokémon, with none missing. An update to the game can change them.
+- From the game client's own text: 3 IVs pass and 3 average, Power items, Everstone, egg moves from either parent, Alpha needs both parents, shiny pairs, and that the daycare only charges for choosing a gender.
+- From community guides: gender fees ($5,000, $10,000 or $25,000; one old wiki says $9,000 for the middle one), how the three passed IVs are picked, the shiny odds.
+- From the developers' changelogs, all 91 back to 2013 checked on 26 December 2026: three IVs pass and three average, Everstones and Power items are used up and always work, no two of the same Power item, shiny IVs, whose OT the baby gets, genderless families, hidden abilities, Alphas, and gender deciding between Nidoran♀ and ♂.
+- From the client's own data export (Settings, Utilities, Dump Moddable Resources): moves each Pokémon learns by level, TM, tutor and egg, and abilities. All 649 species were compared with it on 26 December 2026: base stats, types, gender odds, egg groups and abilities all match. Checked against 9,596 moves on 2,528 real Pokémon, with none missing. An update to the game can change them.
 
 The planner never returns a plan that breaks these rules, but it can occasionally miss a long one that exists.
 
@@ -61,7 +66,7 @@ Version 1.0 read your Pokémon from a screen recording of your PC boxes. It got 
 
 ## Code
 
-`app/planner.py` search and odds · `app/overview.py` the What can I breed? search · `app/screenshot.py`, `app/recording.py`, `app/ocr.swift` (Mac), `app/windows/ocr.cs` (Windows) import from recordings · `app/export.py` import from the game's export · `app/game.py` finds PokeMMO · `app/store.py` database · `app/server.py` web server · `web/` interface · `tools/build_reference.py` rebuilds `data/reference.json` · `site/` the website, with a demo that runs the same planner in the browser (`tools/build_demo.py`)
+`app/planner.py` search and odds · `app/overview.py` the What can I breed? search · `app/screenshot.py`, `app/recording.py`, `app/ocr.swift` (Mac), `app/windows/ocr.cs` (Windows) import from recordings · `app/export.py` import from the game's export · `app/game.py` finds PokeMMO · `app/shiny.py` and `app/hunt.py` the Shiny tab · `app/store.py` database · `app/server.py` web server · `web/` interface · `tools/build_reference.py` rebuilds `data/reference.json` · `web/lang/` translations (`tools/build_languages.py` makes the name lists) · `site/` the website, with a demo that runs the same planner in the browser (`tools/build_demo.py`)
 
 **Run it from the code:** `python3 -m app.server` (Python 3.9 or newer, nothing to pip install). Importing also needs Apple's command line tools on a Mac, or `dotnet build app/windows/ocr.csproj -c Release -o build/reader` on Windows. Your list is then in `data/my-pokemon.db`.
 
@@ -94,12 +99,14 @@ Characters on one game login share an Account Box. Set it under My Pokémon, Edi
 - Nidorina and Nidoqueen can breed: https://forums.pokemmo.com/index.php?/topic/36740-implemented-change-nidorina-and-nidoqueens-egg-group-to-field/
 - Genderless Pokémon breed within their own family as well as with Ditto: https://pokemmo.shoutwiki.com/wiki/Beldum
 - Shinies only breed with shinies: https://pokemmo.shoutwiki.com/wiki/Breeding
-- Everstones are used up along with the parents: https://forums.pokemmo.com/index.php?/topic/49440-the-breeding-guide/
-- A Nidoran♀ or Nidorina mother hatches Nidoran♀ or Nidoran♂ at random, so plans for Nidoran♂ use Ditto (the same is assumed for Illumise and Volbeat): https://pokemmo.shoutwiki.com/wiki/Nidorina
+- Everstones are used up along with the parents: https://forums.pokemmo.com/index.php?/topic/49811-x/
+- Nidoran♀ and Nidoran♂ hatch from the same parents, and so do Illumise and Volbeat. The gender chosen at the daycare decides which, so plans always choose one: https://forums.pokemmo.com/index.php?/topic/112568-x/
 - Babies have to evolve before they can breed; legendaries, Unown and Shedinja never can.
 - Starters and gifts can't be bred or traded. They have 15 in every IV, which is how the app spots them (`gift()` in `app/reference.py`).
 - Shiny pairs pass 4 IVs (2 always from the better parent) and average 2: https://pokemmo.shoutwiki.com/wiki/Breeding
-- Not settled: the hidden ability chance. Players say about 60%, one older guide says always when both parents have it.
+- Shiny eggs from normal parents: 1 in 30,000, and bonuses multiply (Donator and a +10% charm make 1 in 24,300). It's decided when you get the egg, each egg uses a Poké Ball, and events don't count: https://forums.pokemmo.com/index.php?/topic/120706-pokemmo-shiny-hunting-guide-2026-encnespt-released-in-2020/
+- The baby inherits the hidden ability of either parent, if that parent is of the baby's own family: https://forums.pokemmo.com/index.php?/topic/147215-x/ (notes at the end). Some calculators say 60%, which is the rule in the original games; no PokeMMO source for it was found.
+- Not settled: the exact gender fees. $25,000 for the rarest is on the wiki (edited October 2026), one planner says $21,000.
 
 ## Credits
 

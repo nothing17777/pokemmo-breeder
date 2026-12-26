@@ -52,7 +52,7 @@ def check(case, plan, mins, nature=None, hidden=False):
             if n["line"]:
                 case.assertIn(mv, REF.egg_moves(n["line"]) | REF.natural(n["line"]))
         if n["hidden"]:
-            case.assertTrue(a["hidden"])
+            case.assertTrue(a["hidden"] and a["line"] == n["line"] or b["hidden"] and b["line"] == n["line"])
         for st in n["stats"]:
             case.assertGreaterEqual(rng[STATS.index(st)][0], mins[st])
         return dict(line=n["line"], species=n["species"], gender=n["gender"], range=rng,
@@ -138,12 +138,18 @@ class Plans(unittest.TestCase):
         with self.assertRaises(PlanError):
             self.plan([], "Tyranitar", moves=["Spore"])
 
-    def test_hidden_ability_follows_main_parent(self):
+    def test_either_parent_of_the_family_passes_a_hidden_ability(self):
         dad = [mon(1, "Tyranitar", "M", hidden=True), mon(2, "Tyranitar", "F")]
-        self.assertTrue(self.plan(dad, "Tyranitar", ability="Unnerve", gender="F")["buys"])
-        p = self.plan(dad + [mon(3, "Ditto", "N", [31, 0, 0, 0, 0, 0])], "Tyranitar", ["hp"], ability="Unnerve", gender="F")
-        self.assertFalse(p["buys"])
-        self.assertTrue(p["hidden"])
+        p = self.plan(dad, "Tyranitar", ability="Unnerve", gender="F")
+        self.assertEqual((p["buys"], p["hidden"], sorted(p["uses"])), ([], True, [1, 2]))
+        other = [mon(1, "Charizard", "M", hidden=True), mon(2, "Tyranitar", "F"), mon(3, "Ditto", "N", hidden=True)]
+        self.assertTrue(self.plan(other, "Tyranitar", ability="Unnerve", gender="F")["buys"])
+
+    def test_father_of_the_same_family_can_pass_a_hidden_ability(self):
+        mum, dad = mon(1, "Tyranitar", "F"), mon(2, "Tyranitar", "M", hidden=True)
+        self.assertTrue(pair_odds(REF, mum, dad)["hidden"])
+        self.assertFalse(pair_odds(REF, mum, mon(3, "Charizard", "M", hidden=True))["hidden"])
+        self.assertFalse(pair_odds(REF, mum, mon(4, "Ditto", "N", hidden=True))["hidden"])
 
     def test_protected_pokemon_are_never_used(self):
         for flag in ("keep", "shiny"):
@@ -155,13 +161,12 @@ class Plans(unittest.TestCase):
                       "Gallade", ["hp", "atk"])
         self.assertEqual(p["tree"]["gender"], "M")
 
-    def test_random_sibling_is_never_counted_on(self):
+    def test_gender_decides_which_nidoran(self):
         nido = [mon(1, "Nidoran♀", "F", [31, 0, 0, 0, 0, 0]), mon(2, "Nidoran♂", "M", [0, 31, 0, 0, 0, 0])]
-        p = self.plan(nido, "Nidoking", ["hp", "atk"])
-        self.assertTrue(p["buys"])
-        self.assertIn("random", p["notes"][0])
-        p = self.plan(nido + [mon(3, "Ditto", "N", [31, 0, 0, 0, 0, 0])], "Nidoking", ["hp", "atk"])
-        self.assertEqual((p["buys"], p["tree"]["species"], sorted(p["uses"])), ([], "Nidoran♂", [2, 3]))
+        for want, hatches, gender in (("Nidoking", "Nidoran♂", "M"), ("Nidoqueen", "Nidoran♀", "F")):
+            p = self.plan(nido, want, ["hp", "atk"])
+            self.assertEqual((p["buys"], p["tree"]["species"], p["tree"]["gender"], p["fees"], sorted(p["uses"])), ([], hatches, gender, 5000, [1, 2]))
+        self.assertEqual(pair_odds(REF, *nido)["baby"], "Nidoran♀ or Nidoran♂")
 
     def test_trades_name_the_accounts(self):
         p = self.plan([mon(1, "Gible", "F", [31, 0, 0, 0, 0, 0], account_id=1),

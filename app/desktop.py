@@ -5,6 +5,7 @@ the address from the first line and closes the pipe when it quits.
 Windows: this opens the window itself, with the Edge that comes with Windows.
 """
 import json
+import re
 import os
 import subprocess
 import sys
@@ -86,7 +87,13 @@ def check():
             raw = None if body is None else json.dumps(body).encode()
             with urllib.request.urlopen(urllib.request.Request(url + path, raw, {"Content-Type": "application/json"}), timeout=100) as r:
                 return r.read()
-        assert b"PokeMMO Breeder" in ask("/")
+        page = ask("/").decode()
+        assert "PokeMMO Breeder" in page
+        for file in re.findall(r'(?:src|href)="([\w./-]+\.\w+)"', page):       # a file missing here gives an error
+            assert ask("/" + file), file
+        codes = re.findall(r'"?([\w-]+)"?: "', re.search(r"LANGS = {(.*?)}", ask("/lang.js").decode()).group(1))
+        for code in codes[1:]:
+            assert ask("/lang/%s.js" % code) and ask("/lang/names-%s.js" % code), code
         account = json.loads(ask("/api/account", {"name": "check"}))["accounts"][0]["id"]
         for gender, ivs in (("F", [31, 0, 0, 0, 0, 0]), ("M", [0, 31, 0, 0, 0, 0])):
             ask("/api/pokemon", {"pokemon": {"account_id": account, "species": "Garchomp", "gender": gender, "nature": "Hardy", "ivs": ivs, "moves": []}})
@@ -99,7 +106,7 @@ def check():
             reader = "missing" if not server.screenshot.tool().exists() else "included"
         web.shutdown()
         web.server_close()
-    print("OK: page, saving, planning and search work. Reader: %s." % reader)
+    print("OK: page, %d languages, saving, planning and search work. Reader: %s." % (len(codes), reader))
 
 
 def main():
