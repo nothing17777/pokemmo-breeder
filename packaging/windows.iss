@@ -37,3 +37,14 @@ Name: "{autoprograms}\PokeMMO Breeder"; Filename: "{app}\Breeder.exe"
 Name: "{autodesktop}\PokeMMO Breeder"; Filename: "{app}\Breeder.exe"; Tasks: desktopicon
 [Run]
 Filename: "{app}\Breeder.exe"; Description: "Open PokeMMO Breeder"; Flags: nowait postinstall skipifsilent
+[Messages]
+WizardSelectTasks=Install PokeMMO Breeder
+SelectTasksDesc=It takes a few seconds.
+SelectTasksLabel2=Press Install to put PokeMMO Breeder on your computer.
+[Code]
+// There's no page after the first one, so its button installs right away.
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpSelectTasks then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
+end;
