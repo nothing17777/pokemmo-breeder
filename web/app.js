@@ -445,13 +445,21 @@ function form(p = {}, o = {}) {
 }
 
 /* ---------------------------------------------------------------- import */
+// The app runs on the player's own computer, so only that computer's steps are shown.
+const OS = /Mac/.test(navigator.platform) ? { name: "Mac", opens: "Finder shows you the file.", paste: "press <b>Cmd + Shift + G</b>, paste this and press <b>Return</b>, then press <b>Open</b>", look: "In Finder, press <b>Cmd + Shift + G</b>, paste this and press <b>Return</b>: <code>~/Library/Application Support/com.pokeemu.macos/pokemmo-client-live/dump/resources</code>" }
+  : /Win/.test(navigator.platform) ? { name: "Windows", opens: "File Explorer shows you the file.", paste: "paste this into <b>File name</b> and press <b>Enter</b>", look: "Right-click your PokeMMO shortcut and press <b>Open file location</b>. Then open the folder <b>dump</b>, then <b>resources</b>." }
+  : { name: "Linux", opens: "Your file manager opens the folder.", paste: "press <b>Ctrl + L</b>, paste this and press <b>Enter</b>", look: "Open the folder PokeMMO is in, then <b>dump</b>, then <b>resources</b>." };
+function byHand(file) {
+  $("#byhand").innerHTML = `<h3 style="margin:0 0 6px">No window opened? On ${OS.name}:</h3>` + (file ? `<p>Press <b>Choose file</b>, ${OS.paste}:</p><p style="margin-top:6px"><code>${esc(file)}</code> <button class="btn link" id="copy">Copy</button></p>` : `<p>${OS.look}</p>`);
+  if (file) $("#copy").onclick = () => navigator.clipboard.writeText(file).then(() => toast("Copied"), () => toast("Couldn't copy. Select the text instead."));
+}
 function importer() {
   open_(`<div class="stack"><h2>Import from game</h2>
    <label>Which account is this?<select id="i-acc">${options(state.accounts.map(a => [a.id, a.name]), filter.account || state.accounts[0].id)}</select></label>
    <div class="howto"><ol><li>To get all of your Pokémon, first <b>move the ones in your Account Box into your normal PC boxes</b>. The game leaves the Account Box out.</li><li>In PokeMMO open <b>Settings</b>, then <b>Utilities</b>.</li><li>Next to Dump Moddable Resources, press <b>Run Utility</b>.</li><li>Tick only <b>Possessed Pokémon</b> and press <b>Yes</b>.</li><li>Come back here. Your Pokémon show up by themselves.</li></ol><img src="export-howto.gif" alt="PokeMMO's settings: Utilities, Dump Moddable Resources, Possessed Pokémon ticked, Yes"></div>
    <div class="banner" id="ready" role="status"><p>Looking for PokeMMO…</p></div>
-   <details id="where"><summary>Not working? Add the file yourself</summary><ol style="margin:10px 0 12px;padding-left:1.3em"><li><button class="btn" id="show">Open the folder</button> <span class="small" id="shown" role="status"></span></li><li>Drag <b>dump.zip</b> from that window onto this box.</li></ol>
-    <div class="drop" id="drop"><p style="margin:0 auto 10px">Drop dump.zip here</p><button class="btn go" id="choose">Choose file</button><input type="file" id="file" accept=".zip" hidden></div></details>
+   <details id="where"><summary>Not working? Add the file yourself</summary><ol style="margin:10px 0 12px;padding-left:1.3em"><li><button class="btn" id="show">Open the folder</button> <span class="small" id="shown" role="status">${OS.opens}</span></li><li>Drag <b>dump.zip</b> from that window onto this box.</li></ol>
+    <div class="drop" id="drop"><p style="margin:0 auto 10px">Drop dump.zip here</p><button class="btn go" id="choose">Choose file</button><input type="file" id="file" accept=".zip" hidden></div><div id="byhand" style="margin-top:14px"></div></details>
    <p class="small muted"><b>More than one character?</b> Import each one here before you run the utility on the next, because the game replaces the file every time. Your other accounts stay as they are in this app. Import again any time to bring your list up to date. Everything is read on this computer.</p><p class="error" id="err"></p><button class="btn" data-close>Cancel</button></div>`, true);
   $("#show").onclick = async () => { try { const { found } = await api("show-export", {}); $("#shown").textContent = found ? "Opened. dump.zip is picked out for you." : "Opened, but there's no dump.zip yet. Run the utility in the game first."; } catch (e) { $("#shown").textContent = e.message; } };
   const drop = $("#drop"); $("#choose").onclick = () => $("#file").click(); $("#file").onchange = e => take([...e.target.files]);
@@ -459,9 +467,10 @@ function importer() {
   // Watches for the file. One made while this is open is read right away; an older one waits for a press.
   const box = $("#ready"), use = () => takeExport(null, +$("#i-acc").value); let first, last, shown;
   const say = (k, h) => { if (k !== shown) { shown = k; box.innerHTML = h; } };
+  let spot; byHand();
   const check = async () => { if (!box.isConnected || !dlg.open) return;
     const r = await api("export-ready").catch(() => null); if (!box.isConnected || !dlg.open) return;
-    if (r) { const { at, game } = r; first ??= at || 0;
+    if (r) { const { at, game, file } = r; first ??= at || 0; if (file !== spot) byHand(spot = file);
       if (at && at !== first && at === last) return use();        // the same twice, so the game has finished writing it
       last = at;
       if (at && at === first) { const m = Math.max(0, Math.round((Date.now() / 1000 - at) / 60)), when = m < 1 ? "just now" : m < 60 ? plural(m, "minute") + " ago" : m < 1440 ? plural(Math.round(m / 60), "hour") + " ago" : plural(Math.round(m / 1440), "day") + " ago";
@@ -523,16 +532,21 @@ async function takeExport(f, acc) {
     x.diff = x.p ? Object.keys(LOOK).filter(k => !same(k, x.p[k], x.d[k])).map(k => LOOK[k]) : []; if (x.p && x.p.account_id !== acc) x.diff.unshift(`moved here from ${account(x.p.account_id)}`); x.on = !x.other; });
   const gone = state.pokemon.filter(p => p.account_id === acc && !taken.has(p.id));
   const news = list.filter(x => !x.p), changed = list.filter(x => x.diff.length), rest = list.length - news.length - changed.length;
+  // Players breed on one character for the others, so the commonest OT isn't always this one's name. Ask unless it's clear.
+  const me = state.accounts.find(a => a.id === acc), plain = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""), [top, many] = r.names[0] || [];
+  const own = me.ot || r.names.find(([n]) => plain(n) === plain(me.name))?.[0] || (many >= r.found.length * .6 && !state.accounts.some(a => a.id !== acc && a.ot === top) ? top : "");
+  const names = [...new Set([own, ...r.names.map(n => n[0])])].filter(Boolean);
   const table = (rows, tick) => `<div class="scroll" style="max-height:34vh"><table><tbody>${rows.map(x => `<tr><td>${tick ? `<input type="checkbox" data-new="${list.indexOf(x)}" ${x.on ? "checked" : ""} aria-label="Include ${esc(x.d.species)}">` : ""}</td><td>${face(x.d.species, "s", x.d.shiny)}</td><td><span class="name">${esc(x.d.species)}</span> ${sex(x.d.gender)} <span class="small muted">Lv ${x.d.level}${x.d.alpha ? " · Alpha" : ""}${x.d.shiny ? " · Shiny" : ""}</span></td><td>${strip(x.d.ivs, is31)}</td><td>${esc(x.d.nature)}</td><td class="small">${x.other ? `Already under ${esc(x.other)}` : esc(x.diff.join(", ") || x.d.moves.join(", "))}</td></tr>`).join("")}</tbody></table></div>`;
   open_(`<div class="stack"><h2>${plural(list.length, "Pokémon", "Pokémon")} in the game's export</h2>
    ${moved ? `<p><b>These are ${esc(account(acc))}'s Pokémon</b>, so that's where they'll go.</p>` : ""}${r.skipped.length ? `<p class="error">Couldn't read ${r.skipped.length}: ${esc(r.skipped.join(", "))}</p>` : ""}
    ${news.length ? `<h3>${news.length} new</h3>${table(news, true)}` : ""}${changed.length ? `<h3>${changed.length} changed since last time</h3>${table(changed)}` : ""}
    ${rest ? `<p>${rest} ${news.length || changed.length ? "more " : ""}already in your list, with the same details.</p>` : ""}
    ${gone.length ? `<details><summary>${gone.length} in your list ${gone.length === 1 ? "isn't" : "aren't"} in this file</summary><p class="small">They stay in your list. The export leaves out the Account Box, so they may be in there. If you traded, sold or bred one away, delete it under My Pokémon: ${esc(gone.map(p => `${p.species} (${p.nature || "nature unknown"}, Lv ${p.level ?? "?"})`).join(", "))}</p></details>` : ""}
-   <p class="small muted">Saving also adds each one's OT. Your own marks, like Keep and Raids, stay as they are.</p>
+   ${names.length ? `<label>What is this character called in the game?<select id="own">${options([["", "Not sure"], ...names.map(n => [n, n])], own)}</select></label><p class="small muted">These are the OT names on its Pokémon. Raids need Pokémon with this character's own OT.</p>` : ""}
+   <p class="small muted">Your own marks, like Keep and Raids, stay as they are.</p>
    <p class="error" id="err"></p><div class="row"><button class="btn" data-close>Cancel</button><button class="btn go" id="save">Save to ${esc(account(acc))}</button></div></div>`, true);
   $$("[data-new]").forEach(b => b.onchange = () => { list[+b.dataset.new].on = b.checked; });
-  $("#save").onclick = async () => { $("#save").disabled = true; try { state = await api("import-export", { account_id: acc, ot: r.ot, pokemon: list.filter(x => x.p || x.on).map(x => ({ ...x.d, id: x.p?.id })) }); dlg.close(); toast("Saved"); lastPlan = null; filter.account = String(acc); boxView(); } catch (e) { $("#err").textContent = e.message; $("#save").disabled = false; } };
+  $("#save").onclick = async () => { $("#save").disabled = true; try { state = await api("import-export", { account_id: acc, ot: $("#own")?.value, pokemon: list.filter(x => x.p || x.on).map(x => ({ ...x.d, id: x.p?.id })) }); dlg.close(); toast("Saved"); lastPlan = null; filter.account = String(acc); boxView(); } catch (e) { $("#err").textContent = e.message; $("#save").disabled = false; } };
 }
 /* Shows the reading as it happens: the recording, the panel with every line found in it, and what that says. */
 function watch(f, j) {

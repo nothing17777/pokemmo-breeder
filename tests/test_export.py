@@ -36,7 +36,7 @@ class Export(unittest.TestCase):
     def test_reads_every_list_once(self):
         box = [mon("1"), mon("2", gender=1, ot="Bob")]
         r = export.read(self.zip({"pc": box, "accountPC": box, "battleBox": {"Battle Box #1": [mon("2"), mon("3", species_name="Ditto", gender=-1)]}, "party": [mon("4")]}), REF)
-        self.assertEqual(([d["uid"] for d in r["found"]], r["ot"], r["skipped"]), (["1", "2", "3", "4"], "Ann", []))
+        self.assertEqual(([d["uid"] for d in r["found"]], r["names"], r["skipped"]), (["1", "2", "3", "4"], [("Ann", 3), ("Bob", 1)], []))
         self.assertEqual([d["gender"] for d in r["found"]], ["M", "F", "N", "M"])
         d = r["found"][0]
         self.assertEqual((d["ivs"], d["evs"], d["moves"], d["ability"], d["hidden"], d["alpha"]),
@@ -82,6 +82,9 @@ class Export(unittest.TestCase):
         self.assertEqual(len(now), 2)
         self.assertEqual([now[0][k] for k in ("level", "keep", "raider", "note", "ot", "uid", "account_id")], [100, True, "special", "mine", "Ann", "1", b])
         self.assertEqual([x["ot"] for x in s.accounts()], ["Ann", "Zed"])
+        s.save_export(a, [])                      # nothing said about the name
+        s.save_export(b, [], "")                  # not sure
+        self.assertEqual([x["ot"] for x in s.accounts()], ["Ann", None])
         with self.assertRaises(ValueError):       # all or nothing
             s.save_export(a, [found[1], dict(found[0], id=999)])
         self.assertEqual(len(s.pokemon()), 2)

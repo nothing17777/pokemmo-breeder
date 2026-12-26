@@ -73,7 +73,7 @@ def lists(data):
 
 
 def read(path, ref):
-    """-> {found: [draft], skipped: [name], ot: the name most of them were caught or hatched under}"""
+    """-> {found: [draft], skipped: [name], names: [[OT, how many]]}. The file doesn't say which name is the character's own."""
     species, moves = {key(n): n for n in ref.species}, {key(n): n for n in ref.moves}
     moves.update(ALIASES)
     abilities = {key(n): n for n in ref.abilities}
@@ -95,4 +95,4 @@ def read(path, ref):
         except (KeyError, ValueError, TypeError, AttributeError):
             skipped.append(str(m.get("species_name") or "unnamed"))
     names = collections.Counter(d["ot"] for d in found.values() if d["ot"])
-    return {"found": list(found.values()), "skipped": skipped, "ot": names.most_common(1)[0][0] if names else None}
+    return {"found": list(found.values()), "skipped": skipped, "names": names.most_common(12)}

@@ -69,8 +69,8 @@ class App(BaseHTTPRequestHandler):
         if path == "/api/reference":
             return self.send(reference())
         if path == "/api/export-ready":
-            there = export.ready()
-            return self.send({"at": there and there[1], "game": bool(there or game.folders())})
+            there, homes = export.ready(), game.folders()
+            return self.send({"at": there and there[1], "game": bool(homes), "file": str(there[0] if there else homes[0] / export.WHERE[0]) if homes else None})
         if path == "/api/state":
             return self.send(self.state())
         m = re.fullmatch(r"/api/job/([0-9a-f]{32})(?:/(\d{1,6}))?", path)

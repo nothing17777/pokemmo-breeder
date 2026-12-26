@@ -194,8 +194,8 @@ class Store:
                         raise ValueError("Your list changed in the meantime. Import the file again.")
                 else:
                     c.execute("INSERT INTO pokemon(%s) VALUES (%s)" % (",".join(FIELDS), ",".join("?" * len(FIELDS))), [r[f] for f in FIELDS])
-            if ot:
-                c.execute("UPDATE accounts SET ot=? WHERE id=? AND ot IS NULL", (str(ot)[:40], account_id))
+            if ot is not None:
+                c.execute("UPDATE accounts SET ot=? WHERE id=?", (str(ot).strip()[:40] or None, account_id))
         self.run(write)
 
     def delete_pokemon(self, id):
