@@ -8,7 +8,7 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import overview, pictures, recording, screenshot
+from . import export, game, overview, pictures, recording, screenshot, shiny
 from .planner import DEFAULTS, Planner, PlanError, pair_odds
 from .places import DB, PICTURES, ROOT
 from .reference import NATURES, POWER, STAT_NAMES, STATS, Reference, gift, raid, raider_natures, support, trained
@@ -16,7 +16,7 @@ from .store import Store
 
 REF = Reference()
 WEB = ROOT / "web"
-TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json"}
+TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".gif": "image/gif", ".json": "application/json"}
 LIMIT = 25 * 1024 * 1024
 VIDEO_LIMIT = 4 * 1024 ** 3
 
@@ -68,6 +68,9 @@ class App(BaseHTTPRequestHandler):
             return self.send({"app": "pokemmo-breeder"})
         if path == "/api/reference":
             return self.send(reference())
+        if path == "/api/export-ready":
+            there = export.ready()
+            return self.send({"at": there and there[1], "game": bool(there or game.folders())})
         if path == "/api/state":
             return self.send(self.state())
         m = re.fullmatch(r"/api/job/([0-9a-f]{32})(?:/(\d{1,6}))?", path)
@@ -89,6 +92,18 @@ class App(BaseHTTPRequestHandler):
 
     def do_POST(self):
         size = int(self.headers.get("Content-Length") or 0)
+        if self.path == "/api/read-export" and self.local() and 0 < size <= VIDEO_LIMIT:
+            with tempfile.TemporaryFile() as fh:
+                while size:
+                    chunk = self.rfile.read(min(size, 1 << 20))
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+                    size -= len(chunk)
+                try:
+                    return self.send(export.read(fh, REF))
+                except export.ExportError as e:
+                    return self.send({"error": str(e)}, 400)
         if self.path == "/api/read-recording" and self.local() and 0 < size <= VIDEO_LIMIT:
             chunk = self.rfile.read(min(size, 1 << 20))
             kind = ".mkv" if chunk[:4] == b"\x1aE\xdf\xa3" else ".mov" if chunk[4:12] == b"ftypqt  " else ".mp4"       # Windows goes by the name
@@ -118,7 +133,7 @@ class App(BaseHTTPRequestHandler):
 
     def state(self):
         return {"accounts": self.store.accounts(), "pokemon": [dict(p, raid=self.role(p), support=support(p), hits=REF.hits(p), trained=trained(p), gift=gift(p)) for p in self.store.pokemon()],
-                "prices": dict(DEFAULTS, **self.store.settings()), "reader": screenshot.READER}
+                "prices": dict(DEFAULTS, **self.store.settings()), "reader": screenshot.READER, "imports": sys.platform != "emscripten"}
 
     def chosen(self, b):
         chosen = b.get("accounts")
@@ -126,14 +141,16 @@ class App(BaseHTTPRequestHandler):
         for p in self.store.pokemon():
             if chosen and p["account_id"] not in chosen:
                 continue
+            if b.get("shiny") and not p["shiny"]:       # and only a shiny breeds with a shiny
+                continue
             if b.get("alpha") and not p["alpha"]:       # an egg is only an Alpha if both parents are
                 continue
             why = ("starter or gift" if gift(p) else "raid Pokémon" if (self.role(p) or p["raider"] == "support" and not p["stock"]) and not b.get("use_raid") else "EV trained" if trained(p) and not p["stock"] and not b.get("use_raid") else "Alpha" if p["alpha"] and not (b.get("use_alpha") or b.get("alpha")) else
-                   "marked keep" if p["keep"] else "shiny" if p["shiny"] else None)
+                   "marked keep" if p["keep"] else "shiny" if p["shiny"] and not b.get("shiny") else None)
             if why:
                 spared.append((p, why))
             if why not in ("raid Pokémon", "EV trained", "Alpha"):      # the planner leaves the others out itself
-                mons.append(p)
+                mons.append(dict(p, shiny=False) if b.get("shiny") else p)       # all shinies, so the planner can treat them alike
         return mons, dict(DEFAULTS, **self.store.settings()), spared
 
     def unlock(self, b, mins, extra, missing):
@@ -171,6 +188,8 @@ class App(BaseHTTPRequestHandler):
         id = self.store.save_account(b.get("name"), b.get("id"))
         if "shares" in b:
             self.store.share_box(id, b["shares"])
+        if "ot" in b:
+            self.store.set_ot(id, b["ot"])
         return self.state()
 
     def api_delete_account(self, b):
@@ -183,6 +202,10 @@ class App(BaseHTTPRequestHandler):
 
     def api_pokemon_batch(self, b):
         self.store.save_many(b["account_id"], b["pokemon"])
+        return self.state()
+
+    def api_import_export(self, b):
+        self.store.save_export(b["account_id"], b["pokemon"], b.get("ot"))
         return self.state()
 
     def api_delete_pokemon(self, b):
@@ -214,6 +237,8 @@ class App(BaseHTTPRequestHandler):
                 out = dict(out, partial=None, gap=None, **known)
         if out["buys"]:
             far = ["This is a long way off with what you own. Asking for fewer 31s cuts the list a lot, because each extra one roughly doubles it."] if len(out["buys"]) > 12 else []
+            if b.get("shiny"):
+                far.append("This counts only on what's certain. Shiny pairs also pass the better IV in two more stats, so check each pair's real odds before you buy more.")
             out = dict(out, notes=far + self.unlock(b, mins, extra, len(out["buys"])) + out["notes"])
         login = {a["id"]: a["login"] for a in self.store.accounts()}
         for part in (out, out["partial"] or {}):
@@ -225,6 +250,20 @@ class App(BaseHTTPRequestHandler):
             if n:
                 skipped[why] = n
         return dict(out, skipped=skipped, already=self.already(spared, b, mins))
+
+    def api_shiny(self, b):
+        mons = [p for p in self.store.pokemon() if p["shiny"] and (not b.get("accounts") or p["account_id"] in b["accounts"])]
+        return shiny.pairs(REF, mons, dict(DEFAULTS, **self.store.settings()), {a["id"]: a["ot"] for a in self.store.accounts()},
+                           b.get("want") or STATS, shiny.wanted(b.get("nature"), RAID))
+
+    def api_show_export(self, b):
+        return {"found": export.show()}
+
+    def api_use_export(self, b):
+        there = export.ready()
+        if not there:
+            raise ValueError("The game hasn't made an export on this computer yet.")
+        return export.read(there[0], REF)
 
     def api_sweep(self, b):
         mons, prices, spared = self.chosen(b)

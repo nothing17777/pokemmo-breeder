@@ -10,7 +10,8 @@ env: { PYTHONIOENCODING: utf-8, GH_TOKEN: "${{ github.token }}" }
 defaults:
   run: { shell: bash }
 jobs:
-  recordings:
+  recordings:       # the video scanner of version 1.0 is out of the app, so it's only tried by hand
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -74,6 +75,9 @@ jobs:
       - *python
       - *parts
       - run: python -m unittest discover tests
+      - name: Find PokeMMO in an unusual folder
+        shell: pwsh
+        run: ./tools/try_finder.ps1
       - run: gh release download --pattern '*Windows.exe' --dir dl --repo "$GITHUB_REPOSITORY"
       - name: Install it and use it
         shell: pwsh

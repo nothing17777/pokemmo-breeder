@@ -37,8 +37,9 @@ def box_names(shots):
     for t, n in looks.items():
         out[t] = t
         ends = [k for k in looks if t.endswith(" " + k)]
-        if ends and re.search(r":|\d\s*/\s*\d|\d\d \d\d", t):
-            out[t] = min(ends, key=len)
+        inside = [k for k in looks if k != t and " %s " % k in t and looks[k] > n]       # hover text on both sides
+        if (ends or inside) and re.search(r":|\d\s*/\s*\d|\d\d \d\d", t):
+            out[t] = min(ends, key=len) if ends else max(inside, key=looks.get)
         elif n < 100 and any(around(t, k) and looks[k] > 3 * n and layouts[k] & layouts[t] for k in looks):
             out[t] = max((k for k in looks if around(t, k) and looks[k] > 3 * n and layouts[k] & layouts[t]), key=looks.get)
         elif n < 30:         # half a second: a real box with the very same layout would be a big coincidence

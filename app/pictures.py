@@ -14,11 +14,9 @@ import sys
 import zlib
 from pathlib import Path
 
+from .game import folders
 from .places import PICTURES as OUT
 
-ROMS = [Path.home() / "Library/Application Support/com.pokeemu.macos/pokemmo-client-live/roms"] + [
-    Path(os.environ[k]) / p for k, p in (("PROGRAMFILES", "PokeMMO/roms"), ("PROGRAMFILES(X86)", "PokeMMO/roms"), ("LOCALAPPDATA", "PokeMMO/roms"),
-                                         ("LOCALAPPDATA", "Programs/PokeMMO/roms"), ("SYSTEMDRIVE", "/PokeMMO/roms")) if os.environ.get(k)]
 SPRITES = (0, 0, 4)              # a/0/0/4: 20 files for every Pokemon
 u16 = lambda b, o: struct.unpack_from("<H", b, o)[0]
 u32 = lambda b, o: struct.unpack_from("<I", b, o)[0]
@@ -145,7 +143,7 @@ def colour(grid):
 
 
 def find():
-    for f in (f for d in ROMS for f in sorted(d.glob("*.nds"))):
+    for f in (f for d in folders() for f in sorted((d / "roms").glob("*.nds"))):
         with open(f, "rb") as fh:
             if fh.read(16)[12:15] in (b"IRB", b"IRA"):       # Black, White
                 return f
@@ -155,7 +153,7 @@ def find():
 def make(rom=None):
     rom = rom or find()
     if not rom:
-        raise SystemExit("No Pokemon Black or White file found in %s" % ROMS[0])
+        raise SystemExit("No Pokemon Black or White file found in PokeMMO's folder")
     files = unpack(file_at(memoryview(Path(rom).read_bytes()), SPRITES))
     OUT.mkdir(parents=True, exist_ok=True)
     colours = {}

@@ -14,7 +14,7 @@
   const ready = (d, path, b) => {
     if (changed) return;
     if (path === "state") return d.state;
-    if (b?.accounts?.length || b?.use_alpha || b?.use_raid) return;
+    if (b?.shiny || b?.accounts?.length || b?.use_alpha || b?.use_raid) return;
     if (path === "sweep" && b.minimum === 31) return d.sweeps[b.role + "|" + b.alpha];
     if (path === "plan" && !b.moves.length && !b.ability && !b.gender) return d.plans[[b.species, b.nature, b.alpha, ...["hp", "atk", "def", "spa", "spd", "spe"].map(s => b.ivs[s] || "")].join("|")];
   };
@@ -22,9 +22,10 @@
     if (!String(url).startsWith("/api/")) return real(url, o);
     const path = url.slice(5), d = await first;
     if (path === "reference") return Response.json(d.reference);
+    if (path === "export-ready") return Response.json({ at: null });
     let out = ready(d, path, o.body && JSON.parse(o.body));
     if (out) return Response.json(out);
-    if (!["state", "sweep", "plan", "pair"].includes(path)) changed = true;
+    if (!["state", "sweep", "plan", "pair", "shiny"].includes(path)) changed = true;
     out = await ask(path, o.body);
     return Response.json(out.data, { status: out.status });
   };

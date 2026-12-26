@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")/.."
 mkdir -p "$1/demo"
 OUT="$(cd "$1" && pwd)"
-cp site/*.jpg web/icon.svg media/*.mp4 "$OUT/"
+cp site/*.jpg web/icon.svg web/export-howto.gif media/*.mp4 "$OUT/"
 sed "s#OWNER/REPO#$2#g" site/index.html > "$OUT/index.html"
 # The demo is the app itself, with the planner running in the page.
 cp web/style.css web/icon.svg site/demo/*.js site/demo/*.json site/demo/demo.sqlite "$OUT/demo/"

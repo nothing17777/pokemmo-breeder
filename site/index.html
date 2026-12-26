@@ -38,6 +38,8 @@ video { width: 100%; border-radius: 16px; background: #000; }
 .sunk { background: var(--sunk); }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 5vw, 64px); }
 ol { margin: 0 0 14px; padding-left: 1.3em; } li { margin-bottom: 8px; } li::marker { font-weight: 700; }
+code { background: var(--sunk); border-radius: 6px; padding: 2px 6px; font-size: 15px; overflow-wrap: anywhere; }
+.path { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: none; margin: 18px 0 26px; font-weight: 700; } .path > * { background: var(--sunk); border-radius: 10px; padding: 9px 16px; } .path span::before { content: "📁 "; } .path b { background: var(--gold); color: #2b2000; } .path > * + * { margin-left: 22px; position: relative; } .path > * + *::after { content: "›"; position: absolute; left: -19px; color: var(--ink); }
 .fig { font: 800 clamp(56px, 9vw, 104px)/1 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; color: light-dark(#c9261e, #ff8278); margin: 0 0 8px; }
 footer { font-size: 15px; color: var(--muted); border-top: 1px solid var(--line); } footer.band { padding-block: 32px; } footer p { max-width: 90ch; }
 @media (max-width: 760px) { .two, .flip, .cols { grid-template-columns: 1fr; } .flip > :first-child { order: 0; } .btn { width: 100%; } .hero .shot { height: 72vh; } }
@@ -58,20 +60,25 @@ footer { font-size: 15px; color: var(--muted); border-top: 1px solid var(--line)
   <iframe class="shot" src="demo/" title="PokeMMO Breeder demo"></iframe>
 </header>
 <main>
-  <section class="band">
-    <h2>Watch it work</h2>
-    <p>From an empty list to a full breeding plan in about a minute.</p>
-    <video controls preload="metadata" playsinline src="product-video.mp4#t=0.1" width="1920" height="1080"></video>
+  <section class="band" id="import">
+    <div class="two flip"><div><h2>Add all your Pokémon in a few clicks</h2><p>PokeMMO can save a list of every Pokémon on your character, with the exact IVs, nature, moves and more.</p><ol><li>Move the Pokémon in your <b>Account Box</b> into your normal PC boxes first. The game leaves the Account Box out.</li><li>In PokeMMO open <b>Settings</b>, then <b>Utilities</b>. Next to Dump Moddable Resources, press <b>Run Utility</b>.</li><li>Tick only <b>Possessed Pokémon</b> and press <b>Yes</b>.</li><li>In Breeder, go to My Pokémon and press <b>Import from game</b>. It finds your Pokémon by itself. If you made the file earlier, press <b>Use these</b>.</li></ol><p><b>More than one character?</b> Import each one before you run the utility on the next, because the game replaces the file every time. Breeder keeps them all, each under its own account.</p></div><img src="export-howto.gif" width="720" loading="lazy" alt="PokeMMO settings: Utilities, Run Utility, tick Possessed Pokémon, press Yes"></div>
+    <details style="margin-top:36px"><summary><b>Not working? Find the file yourself</b></summary><p style="margin-top:14px">First try leaving PokeMMO open, so Breeder can find it. Still nothing? The file is called <b>dump.zip</b>, inside PokeMMO's own folder.</p>
+    <p class="path"><span>PokeMMO</span><span>dump</span><span>resources</span><b>dump.zip</b></p>
+    <div class="cols"><div><h3>Mac</h3><ol><li>In Breeder's import window, open <b>Not working? Add the file yourself</b> and press <b>Open the folder</b>. Finder shows you the file.</li><li>Drag <b>dump.zip</b> onto the box in the import window.</li></ol><p>To get there by hand, open Finder, press Cmd + Shift + G, paste this and press Return:</p><p><code>~/Library/Application Support/com.pokeemu.macos/pokemmo-client-live/dump/resources</code></p></div>
+    <div><h3>Windows</h3><ol><li>In Breeder's import window, open <b>Not working? Add the file yourself</b> and press <b>Open the folder</b>. File Explorer shows you the file.</li><li>Drag <b>dump.zip</b> onto the box in the import window.</li></ol><p>To get there by hand, right-click your PokeMMO shortcut and press <b>Open file location</b>. Then open <b>dump</b>, then <b>resources</b>.</p></div></div></details>
   </section>
   <section class="band sunk">
     <div class="two"><div><h2>Every step, with what to hold</h2><p>Pick a Pokémon, IVs, nature, ability and moves. The plan shows which two to breed, what each one holds and roughly what it costs. If you're missing a Pokémon, it tells you which one to get.</p><p>Shinies, raid Pokémon and EV-trained Pokémon stay out of the plans, so you don't breed them away.</p></div><img src="plan.jpg" width="1920" height="1216" loading="lazy" alt="A breeding plan showing two parents, their held items and the result"></div>
     <div class="two flip"><div><h2>All your characters in one list</h2><p>Find every Jolly one with 31 Speed, across all your characters. Filter by nature, IVs, gender, shiny, Alpha or Hidden Ability.</p><p>Alphas have their own tab, because both parents need to be Alphas.</p></div><img src="list.jpg" width="1920" height="1216" loading="lazy" alt="My Pokémon, filtered to Jolly with 31 Speed"></div>
   </section>
-  <section class="band">
-    <div class="two flip"><div><h2>Add your Pokémon with a screen recording</h2><p>Record your screen while you click through your PC boxes, then drop the video into the app. This is a real recording of 372 Pokémon.</p><p>It works on Mac and Windows. On Windows, press Win + Alt + R to start and stop recording.</p></div><video controls preload="metadata" playsinline src="sample-recording.mp4#t=2"></video></div>
-  </section>
   <section class="band sunk">
-    <div class="two"><div><p class="fig">96.6%</p><p>of 2,554 Pokémon had every detail right on the first try.</p></div><div><h2>Check your list after scanning</h2><p>I tested it on my Mac with my own six characters. Levels, natures, IVs and EVs were always right. The mistakes were in moves, Hidden Abilities, and a few shiny or Alpha marks.</p><p>I fixed the ones I found, but your recording may still have some. Press Edit on any Pokémon to correct it.</p><p>Windows uses a different text reader. It now reads all 372 Pokémon in the video above correctly, but I used that video to fix it, so please check yours.</p></div></div>
+    <div class="two flip"><div><h2>Plan your shinies too</h2><p>Shinies only breed with other shinies. The Shiny tab shows which of yours fit together, what each one should hold and what IVs to expect.</p><p>If one has no partner, it tells you what to look for.</p></div><div><p class="fig">2 + 2 + 2</p><p>Two IVs come from the better parent, two you can fix with Power items, and two are averaged.</p></div></div>
+  </section>
+  <section class="band">
+    <h2>Version 1.0: my dumb attempt</h2>
+    <p>Before I knew the game could export your Pokémon, I built a scanner that watched a screen recording of your PC boxes and read every Pokémon off the video. It got every detail right on 96.6% of 2,554 Pokémon the first time.</p>
+    <p>Then I found the export button. The scanner isn't in the app anymore, but I still think it was pretty cool.</p>
+    <video controls preload="metadata" playsinline src="version-1.0.mp4#t=0.1" width="1920" height="1080"></video>
   </section>
   <section class="band" id="install">
     <h2>Install it</h2>

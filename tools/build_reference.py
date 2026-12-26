@@ -12,7 +12,7 @@ Do that again after an update that changes moves.
 import csv, json, struct, sys, zipfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from app.reference import key
+from app.reference import ALIASES, key
 from nds import files, narc
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -57,7 +57,7 @@ def as_in_game(out, moves, abilities):
         game = {m["id"]: m for m in json.loads(z.read("info/monsters.json"))}
         skills = json.loads(z.read("info/skills.json"))
     spell = {key(m): m for m in moves}
-    spell.update({"faintattack": "Feint Attack", "hijumpkick": "High Jump Kick", "smellingsalt": "Smelling Salts", "visegrip": "Vise Grip", "vicegrip": "Vise Grip", "hail": "Snowscape"})
+    spell.update(ALIASES)
     names = {key(a): a for a in abilities}
     for s in out:
         g, learn = game[s["id"]], {}

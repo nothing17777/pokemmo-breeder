@@ -7,7 +7,7 @@ const plural = (n, w, many) => `${n} ${n === 1 ? w : many || w + "s"}`;
 let ref, state, species = {}, colours = {}, tab;
 const saved = JSON.parse(localStorage.getItem("breeder") || "{}");
 const remember = o => localStorage.setItem("breeder", JSON.stringify(Object.assign(saved, o)));
-const goal = Object.assign({ species: "", ivs: {}, nature: "", ability: "", moves: [], gender: "", accounts: [], use_alpha: false, use_raid: false, alpha: false }, saved.goal);
+const goal = Object.assign({ species: "", ivs: {}, nature: "", ability: "", moves: [], gender: "", accounts: [], use_alpha: false, use_raid: false, alpha: false, shiny: false }, saved.goal);
 const pair = { a: null, b: null, item_a: "", item_b: "", min: 31, want: [] };
 let lastPlan = null, sweepMin = 31, sweepSort = saved.sort || "cost", sweepRole = { atk: "Jolly", spa: "Timid" }[saved.role] ?? (saved.role || "");
 if (/^five-/.test(goal.nature)) goal.nature = goal.nature === "five-atk" ? "Jolly" : "Timid";
@@ -18,7 +18,7 @@ async function api(path, body) {
     method: "POST", headers: { "Content-Type": raw ? "application/octet-stream" : "application/json" }, body: raw ? body : JSON.stringify(body)
   });
   // Looking things up is safe to repeat if the connection drops, e.g. when the Mac wakes up. Saving isn't.
-  const again = body === undefined || ["sweep", "plan", "pair"].includes(path);
+  const again = body === undefined || ["sweep", "plan", "pair", "shiny"].includes(path);
   const r = await send().catch(e => { if (!again) throw e; return new Promise(ok => setTimeout(ok, 1500)).then(send); }).catch(() => { throw new Error("The app isn't running. Close this window and open it again."); });
   const d = await r.json();
   if (!r.ok) throw new Error(d.error || "Something went wrong.");
@@ -89,7 +89,7 @@ function startView() {
   const lines = {}; state.pokemon.forEach(p => { const s = species[p.species]; if (s?.target) (lines[s.line] ||= []).push(p.species); });
   const top = Object.values(lines).sort((a, b) => b.length - a.length).slice(0, 18).map(l => { const c = {}; l.forEach(n => c[n] = (c[n] || 0) + 1); return [Object.keys(c).sort((a, b) => c[b] - c[a])[0], l.length]; });
   const team = state.pokemon.filter(p => p.raid).sort((a, b) => b.level - a.level).map(p => p.species).filter((n, i, a) => a.indexOf(n) === i).slice(0, 4);
-  $("#main").innerHTML = `<section class="hero start"><div><h2>${state.pokemon.length ? "What do you want to breed?" : "Add your Pokémon first"}</h2><p>${state.pokemon.length ? `Pick a Pokémon and see every step, using the ${state.pokemon.length.toLocaleString("en-US")} you already own.` : state.reader ? "Record your PC box once, drop the video in, and every plan uses what you really have." : "Add the ones you want to breed with, and every plan uses what you really have."}</p><button class="btn" id="start">${state.pokemon.length ? "Choose a Pokémon" : "Add Pokémon"}</button></div><div class="art team">${team.map(n => face(n)).join("")}</div></section>
+  $("#main").innerHTML = `<section class="hero start"><div><h2>${state.pokemon.length ? "What do you want to breed?" : "Add your Pokémon first"}</h2><p>${state.pokemon.length ? `Pick a Pokémon and see every step, using the ${state.pokemon.length.toLocaleString("en-US")} you already own.` : state.imports ? "Import them from the game in a few clicks, and every plan uses what you really have." : "Add the ones you want to breed with, and every plan uses what you really have."}</p><button class="btn" id="start">${state.pokemon.length ? "Choose a Pokémon" : "Add Pokémon"}</button></div><div class="art team">${team.map(n => face(n)).join("")}</div></section>
    ${top.length ? `<h3>Families you own the most of</h3><div class="tiles">${top.map(([n, c]) => `<button class="tile tint" style="${tint(n)}" data-t="${esc(n)}">${face(n)}<b>${esc(n)}</b><small>${c} in family</small></button>`).join("")}</div>` : ""}`;
   $("#start").onclick = () => state.pokemon.length ? pickTarget() : go("box");
   $$("[data-t]").forEach(b => b.onclick = () => setTarget(b.dataset.t));
@@ -98,9 +98,9 @@ function planView() {
   const s = species[goal.species];
   goal.accounts = goal.accounts.filter(id => state.accounts.some(a => a.id === id));
   if (!s) return startView();
-  const mine = state.pokemon.filter(p => species[p.species]?.line === s.line && (p.alpha || !goal.alpha)), free = mine.filter(p => goal.alpha ? !p.keep && !p.gift && !p.shiny && !(raidReady(p) || p.trained && !p.stock) : material(p)).length;
-  $("#main").innerHTML = `<section class="hero tint" style="${tint(s.name)}"><div><h2>${goal.alpha ? MARK + " Alpha " : ""}${esc(s.name)}</h2><p>${mine.length ? `You own ${mine.length}${goal.alpha ? " Alphas" : ""} in this family. ${free ? `${free} can be used for breeding.` : "All of them are protected."}` : goal.alpha ? "You don't own an Alpha of this family yet." : "You don't own any of this family yet."}</p><button class="btn" id="change">Choose another Pokémon</button>
-     <div class="presets">${PRESETS.map((p, i) => `<button class="preset" data-p="${i}" aria-pressed="${isPreset(p)}">${p[0]}<small>${p[1]}</small></button>`).join("")}<button class="preset" id="g-make" aria-pressed="${!!goal.alpha}">${MARK} Alpha<small>Uses only Alphas as parents</small></button></div></div><div class="art">${face(s.name)}</div></section>
+  const mine = state.pokemon.filter(p => species[p.species]?.line === s.line && (p.alpha || !goal.alpha) && (p.shiny || !goal.shiny)), free = mine.filter(p => goal.shiny ? !p.keep && !p.gift && (!p.alpha || goal.alpha || goal.use_alpha) && (goal.use_raid || !(raidReady(p) || p.trained && !p.stock)) : goal.alpha ? !p.keep && !p.gift && !p.shiny && !(raidReady(p) || p.trained && !p.stock) : material(p)).length;
+  $("#main").innerHTML = `<section class="hero tint" style="${tint(s.name)}"><div><h2>${badge()}${esc(s.name)}</h2><p>${mine.length ? `You own ${mine.length}${goal.shiny ? " shiny" : ""}${goal.alpha ? plural(mine.length, " Alpha").replace(/^\d+ /, "") : ""} in this family. ${free ? `${free} can be used for breeding.` : "All of them are protected."}` : goal.shiny ? "You don't own a shiny of this family yet." : goal.alpha ? "You don't own an Alpha of this family yet." : "You don't own any of this family yet."}</p><button class="btn" id="change">Choose another Pokémon</button>
+     <div class="presets">${PRESETS.map((p, i) => `<button class="preset" data-p="${i}" aria-pressed="${isPreset(p)}">${p[0]}<small>${p[1]}</small></button>`).join("")}<button class="preset" id="g-make" aria-pressed="${!!goal.alpha}">${MARK} Alpha<small>Uses only Alphas as parents</small></button><button class="preset" id="g-shiny" aria-pressed="${!!goal.shiny}">${STAR} Shiny<small>Uses only shinies as parents</small></button></div></div><div class="art">${face(s.name, "", goal.shiny)}</div></section>
   <div class="split"><form id="goal"><details class="tune" ${innerWidth > 860 ? "open" : ""}><summary>Fine-tune your goal</summary><div class="stack" style="margin-top:14px">
     <fieldset><legend>Lowest IVs you'd accept</legend><div class="six">${ref.stats.map((k, i) => `<label>${SHORT[i]}<input data-iv="${k}" inputmode="numeric" maxlength="2" placeholder="any" value="${goal.ivs[k] ?? ""}"></label>`).join("")}</div></fieldset>
     <label>Nature<select id="g-nature">${natureOptions(goal.nature)}</select></label>
@@ -121,6 +121,7 @@ function planView() {
   $("#more-o").ontoggle = e => { moreOpen = e.target.open; };
   $$("[data-p]").forEach(b => b.onclick = () => { const [, , ivs, nature] = PRESETS[+b.dataset.p]; goal.ivs = { ...ivs }; goal.nature = nature; keep(); lastPlan = null; planView(); });
   $("#g-make").onclick = () => { goal.alpha = !goal.alpha; keep(); lastPlan = null; planView(); };
+  $("#g-shiny").onclick = () => { goal.shiny = !goal.shiny; keep(); lastPlan = null; planView(); };
   $("#clear").onclick = () => { Object.assign(goal, { ivs: {}, nature: "", ability: "", moves: [], gender: "" }); keep(); lastPlan = null; planView(); };
   $$("[data-iv]", f).forEach(i => i.oninput = () => { const v = parseInt(i.value); v >= 1 && v <= 31 ? goal.ivs[i.dataset.iv] = v : delete goal.ivs[i.dataset.iv]; changed(); });
   $("#g-nature").onchange = e => { goal.nature = e.target.value; changed(); };
@@ -134,6 +135,7 @@ function planView() {
   for (const [id, k] of [["#p-power", "power_item"], ["#p-ever", "everstone"]]) $(id).onchange = async e => { try { state = await api("settings", { [k]: parseInt(e.target.value.replace(/\D/g, "")) || 0 }); changed(); } catch (x) { toast(x.message); } };
   lastPlan ? showPlan(lastPlan) : runPlan();
 }
+const badge = () => (goal.shiny ? STAR + " Shiny " : "") + (goal.alpha ? MARK + " Alpha " : "");
 const keep = () => remember({ goal });
 function findName(v) { const k = v.trim().toLowerCase(); return Object.keys(species).find(n => n.toLowerCase() === k) || ""; }
 let planTurn = 0;
@@ -149,7 +151,7 @@ function hitFor(node) { return (v, i) => { const lo = Array.isArray(v) ? v[0] : 
 function monCard(n, item) {
   const where = n.how === "own" ? `Yours, on ${esc(account(n.account_id))}` : n.how === "buy" ? `<b style="color:var(--bad)">You need to get this</b>` : `Baby from step ${n.step}`;
   const traits = [n.nature && `<span class="chip">${esc(n.nature)}</span>`, n.hidden && `<span class="chip">${GEM} Hidden Ability</span>`, ...n.moves.map(m => `<span class="chip">${esc(m)}</span>`), item && `<span class="chip item">Holds ${esc(item)}</span>`].filter(Boolean).join("");
-  return `<div class="mon ${n.how}"><div class="who">${face(n.species)}<div><div class="title">${(n.how === "own" ? state.pokemon.find(p => p.id === n.id)?.alpha : goal.alpha) ? MARK + " " : ""}${esc(n.species)} ${/[♂♀]$/.test(n.species) ? "" : sex(n.gender)}</div><div class="small muted">${where}</div></div></div>
+  return `<div class="mon ${n.how}"><div class="who">${face(n.species, "", goal.shiny)}<div><div class="title">${(n.how === "own" ? state.pokemon.find(p => p.id === n.id)?.alpha : goal.alpha) ? MARK + " " : ""}${goal.shiny ? STAR + " " : ""}${esc(n.species)} ${/[♂♀]$/.test(n.species) ? "" : sex(n.gender)}</div><div class="small muted">${where}</div></div></div>
     <div>${strip(n.range, hitFor(n), true)}</div>${traits ? `<div class="chips">${traits}</div>` : ""}
     ${n.evolve ? `<div class="small">Evolve it first, babies can't breed.${n.grow ? ` ${esc(n.grow)}.` : ""}</div>` : ""}${n.teach.length ? `<div class="small">Make sure it knows ${esc(n.teach.join(", "))} first.</div>` : ""}</div>`;
 }
@@ -160,7 +162,7 @@ function planBody(p) {
   return (p.trades.length ? `<div class="panel"><h3>First, bring these to ${esc(account(p.home))}</h3>${[[true, "Through the shared Account Box, no trade needed"], [false, "By trading"]].map(([box, t]) => { const l = p.trades.filter(x => !!x.box === box); return l.length ? `<p class="small" style="margin:8px 0 6px"><b>${t}</b></p><div class="chips">${l.map(x => `<span class="chip">${esc(x.species)} from ${esc(account(x.from))}</span>`).join("")}</div>` : ""; }).join("")}</div>` : "") +
     `<ol class="steps" style="margin-top:26px">${steps.map((n, i) => { const last = i === steps.length - 1, ready = n.main.how === "own" && n.partner.how === "own";
       return `<li class="step"><h3>${steps.length === 1 ? "Breed these two" : `Step ${n.step} of ${steps.length}`}</h3><div class="pairing">${monCard(n.main, n.items[0])}<i>+</i>${monCard(n.partner, n.items[1])}</div>
-      <div class="result tint" style="${tint(n.species)}">${face(n.species, "s")}<span>${last ? "Your new" : "Gives a"} <b>${esc(n.species)}</b> ${sex(n.gender)}</span>${strip(n.range, hitFor(n), true)}
+      <div class="result tint" style="${tint(n.species)}">${face(n.species, "s", goal.shiny)}<span>${last ? "Your new" : "Gives a"} <b>${esc(n.species)}</b> ${sex(n.gender)}</span>${strip(n.range, hitFor(n), true)}
       ${n.nature ? `<span class="chip">${esc(n.nature)}</span>` : ""}${n.moves.map(m => `<span class="chip">${esc(m)}</span>`).join("")}${n.hidden ? `<span class="chip item">${GEM} Hidden Ability, about 60%</span>` : ""}
       ${n.fee ? `<span class="small">Pay ${money(n.fee)} for ${n.gender === "F" ? "a female" : "a male"}</span>` : ""}
       ${ready ? `<button class="btn" data-bred="${n.step}">I bred this</button>` : ""}</div></li>`; }).join("")}</ol>`;
@@ -173,7 +175,7 @@ function showPlan(p) {
   const buy = {}; p.buys.forEach(b => { const t = `${b.species}${b.gender === "M" ? " ♂" : b.gender === "F" ? " ♀" : ""}${b.stats.length ? " with " + b.stats.map(s => `${goal.ivs[s] < 31 ? goal.ivs[s] + "+" : 31} ${ref.stat_names[s]}`).join(", ") : ""}${b.nature ? `, ${b.nature} nature` : ""}${b.moves.length && !/knows/.test(b.species) ? `, knowing ${b.moves.join(" and ")}` : ""}${b.hidden ? ", with its hidden ability" : ""}`; buy[t] = (buy[t] || 0) + 1; });
   const skipped = Object.entries(p.skipped).map(([k, n]) => `${n} ${k}`).join(", ");
   const mine = p.already && state.pokemon.find(x => x.id === p.already.id);
-  const needs = [...Object.entries(buy).map(([x, n]) => `<li class="get"><span class="q">${n} ×</span>${face(p.buys.find(b => x.startsWith(b.species)).species, "s")}<span><b>${goal.alpha ? MARK + " Alpha " : ""}${esc(x)}</b><br><span class="muted small">Buy, catch or trade for ${n === 1 ? "it" : "them"}</span></span></li>`),
+  const needs = [...Object.entries(buy).map(([x, n]) => `<li class="get"><span class="q">${n} ×</span>${face(p.buys.find(b => x.startsWith(b.species)).species, "s", goal.shiny)}<span><b>${badge()}${esc(x)}</b><br><span class="muted small">Buy, catch or trade for ${n === 1 ? "it" : "them"}</span></span></li>`),
     ...Object.entries(p.items).map(([k, n]) => `<li><span class="q">${n} ×</span><span>${esc(k)} ${price(k) ? `<span class="muted small">${money(n * price(k))}</span>` : ""}${k === "Everstone" ? ` <button class="btn link" data-price>Change price</button>` : ""}</span></li>`),
     ...(p.fees ? [`<li><span class="q">$</span><span>Gender fees <span class="muted small">${money(p.fees)}</span></span></li>`] : [])];
   box.innerHTML = `<div class="stack">${mine ? `<div class="banner have tint" style="${tint(mine.species)}">${face(mine.species, "l", mine.shiny)}<div><h2>You already have one</h2><div>${esc(mine.species)} ${sex(mine.gender)}, ${esc(mine.nature)}, on ${esc(account(mine.account_id))}. It's kept out of breeding (${esc(p.already.why)}).</div><div style="margin-top:8px">${strip(mine.ivs, is31, true)}</div></div></div>` : ""}<div class="banner ${need ? "need" : ""}"><h2>${mine ? "To breed another: " + head[0].toLowerCase() + head.slice(1) : head}</h2><div>${cost}</div>${p.gap === 0 ? `<div><b>No cheaper plan exists with what you own.</b></div>` : p.gap ? `<div>At most ${p.gap}% above the cheapest plan possible.</div>` : ""}${p.ha_odds ? `<div class="small" style="margin-top:4px">Chance the hidden ability survives every step: about ${Math.round(p.ha_odds * 100)}%</div>` : ""}</div>
@@ -190,7 +192,7 @@ function showPlan(p) {
 function bred(p, step) {
   const n = stepsOf(p.tree).find(s => s.step === step);
   const base = n.species, s = species[base];
-  form({ species: base, gender: n.gender === "A" ? null : n.gender, nature: n.nature, moves: n.moves.slice(0, 4), hidden: false, level: 1, alpha: goal.alpha, stock: step < p.breeds,
+  form({ species: base, gender: n.gender === "A" ? null : n.gender, nature: n.nature, moves: n.moves.slice(0, 4), hidden: false, level: 1, alpha: goal.alpha, shiny: goal.shiny, stock: step < p.breeds,
     ivs: n.range.map(([a, b]) => a === b ? a : null), account_id: p.home, ability: s && s.abilities.length === 1 && !n.hidden ? s.abilities[0] : null }, {
     title: `Save your new ${base}`, intro: `Enter what actually hatched. ${n.main.species} and ${n.partner.species} will be removed from your list, because the daycare keeps them.`,
     consumes: [n.main.id, n.partner.id], done: () => { lastPlan = null; planView(); } });
@@ -221,9 +223,51 @@ async function sweepView() {
     const sort = () => { const key = orders[sweepSort] || orders.cost; list.sort((a, b) => { const x = key(a), y = key(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return a.line.localeCompare(b.line); }); };
     const draw = () => { const q = $("#s-q").value.trim().toLowerCase(), fit = list.filter(r => [r.line, r.final, ...(r.also || [])].join(" ").toLowerCase().includes(q)), up = fit.filter(r => r.count > r.have), same = fit.filter(r => r.count <= r.have);
       $("#rows").innerHTML = !list.length ? `<h3>Nothing to breed yet</h3><p class="muted">Add more ${alpha ? "Alphas" : "Pokémon"}, or accept slightly lower IVs above.</p>` : !fit.length ? `<p class="muted">No family matches that.</p>` : `<div class="cards">${up.map(card).join("")}</div>${same.length ? `<details style="margin-top:20px" ${up.length ? "" : "open"}><summary>${plural(same.length, "family", "families")} ${isRaid ? "where you already own a raider" : "where you already own one as good"}</summary><div class="cards" style="margin-top:12px">${same.map(card).join("")}</div></details>` : ""}`;
-      $$("[data-i]").forEach(b => b.onclick = () => { const r = list[+b.dataset.i]; Object.assign(goal, { alpha, species: role ? r.final : r.line, ivs: Object.fromEntries(r.stats.map(s => [s, least])), nature: role, ability: "", moves: [], gender: "" }); keep(); lastPlan = null; go("plan"); scrollTo(0, 0); }); };
+      $$("[data-i]").forEach(b => b.onclick = () => { const r = list[+b.dataset.i]; Object.assign(goal, { alpha, shiny: false, species: role ? r.final : r.line, ivs: Object.fromEntries(r.stats.map(s => [s, least])), nature: role, ability: "", moves: [], gender: "" }); keep(); lastPlan = null; go("plan"); scrollTo(0, 0); }); };
     $("#s-q").oninput = draw; $("#s-sort").onchange = e => { sweepSort = e.target.value; remember({ sort: sweepSort }); sort(); draw(); }; sort(); draw();
   } catch (e) { if (tab === here && turn === sweepTurn) $("#rows").innerHTML = `<p class="error">${esc(e.message)}</p>`; }
+}
+
+/* ----------------------------------------------------------------- shiny */
+const SHINY_WANT = [["All six IVs", ["hp", "atk", "def", "spa", "spd", "spe"]], ["Physical attacker", ["hp", "atk", "def", "spd", "spe"]], ["Special attacker", ["hp", "def", "spa", "spd", "spe"]], ["Physical raider", ["atk", "spe"]], ["Special raider", ["spa", "spe"]]];
+const shinyGoal = { want: SHINY_WANT[0][1], nature: "", show: 40 }, hunt = Object.assign({ eggs: 1000, cost: 5000, donator: false, charm: false }, saved.hunt);
+let shinyTurn = 0;
+async function shinyView() {
+  const turn = ++shinyTurn, own = state.pokemon.filter(p => p.shiny), same = l => l.join() === shinyGoal.want.join();
+  $("#main").innerHTML = `<h2>${STAR} Which shinies can I breed?</h2><p class="muted">Shinies only breed with other shinies, and the baby is always shiny. Press a pair for its exact odds. Both parents are used up.</p>
+   <div class="stack"><div class="presets roles" role="group" aria-label="What matters to you">${SHINY_WANT.map(([n, l], i) => `<button class="preset" data-w="${i}" aria-pressed="${same(l)}">${n}<small>${i ? l.map(s => SHORT[ref.stats.indexOf(s)]).join(", ") : "Best overall"}</small></button>`).join("")}</div>
+   <div class="row" style="align-items:end"><label>Nature to pass on<select id="sh-nature">${options([["raid-atk", "Physical raider: Adamant, Jolly, Lonely or Naughty"], ["raid-spa", "Special raider: Modest, Timid, Mild or Rash"], ...Object.keys(ref.natures).sort().map(n => [n, natureLabel(n)])], shinyGoal.nature, "Any")}</select></label><button class="btn" id="sh-plan">Plan a shiny step by step</button></div>
+   ${accountPicker(goal.accounts, "sh-acc")}<div id="rows"><p class="muted">Matching your shinies…</p></div>
+   <details class="panel" id="hunt"><summary><b>Hatching a new shiny from normal parents</b></summary><div class="stack" style="margin-top:12px"><p>Two normal parents have a tiny chance of a shiny egg. Events that raise shiny odds in the wild don't count for eggs.</p>
+    <div class="grid2"><label>Eggs you'd hatch<input id="h-eggs" inputmode="numeric" value="${hunt.eggs}"></label><label>Cost of one egg<input id="h-cost" inputmode="numeric" value="${hunt.cost}"></label></div>
+    <div class="row" style="gap:10px 18px"><label class="check"><input type="checkbox" id="h-donator" ${hunt.donator ? "checked" : ""}>Donator</label><label class="check"><input type="checkbox" id="h-charm" ${hunt.charm ? "checked" : ""}>My own Shiny Charm is active</label></div><div id="h-out" role="status"></div></div></details></div>`;
+  $$("[data-w]").forEach(b => b.onclick = () => { shinyGoal.want = SHINY_WANT[+b.dataset.w][1]; shinyView(); });
+  $("#sh-nature").onchange = e => { shinyGoal.nature = e.target.value; shinyView(); };
+  $("#sh-plan").onclick = () => { goal.shiny = true; goal.alpha = false; keep(); pickTarget(); };
+  bindPicker("sh-acc", () => goal.accounts, v => { goal.accounts = v; keep(); shinyView(); });
+  const odds = () => { const n = v => parseInt(String(v).replace(/\D/g, "")) || 0; Object.assign(hunt, { eggs: n($("#h-eggs").value), cost: n($("#h-cost").value), donator: $("#h-donator").checked, charm: $("#h-charm").checked }); remember({ hunt });
+    const one = [30000, 27000, 24000][hunt.donator + hunt.charm], p = 1 - (1 - 1 / one) ** hunt.eggs, half = Math.ceil(Math.log(.5) / Math.log(1 - 1 / one));
+    $("#h-out").innerHTML = `<p><b>${(p * 100).toFixed(p < .1 ? 1 : 0)}% chance</b> of at least one shiny in ${hunt.eggs.toLocaleString("en-US")} eggs, for about ${money(hunt.eggs * hunt.cost)}.</p><p class="small muted">Each egg is 1 in ${one.toLocaleString("en-US")}. An even chance takes ${half.toLocaleString("en-US")} eggs, about ${money(half * hunt.cost)}. These odds come from players, not from PokeMMO's developers.</p>`; };
+  ["eggs", "cost"].forEach(k => $("#h-" + k).oninput = odds); ["donator", "charm"].forEach(k => $("#h-" + k).onchange = odds); odds();
+  if (!own.length) { $("#rows").innerHTML = `<h3>No shinies in your list yet</h3><p class="muted">Import from the game, or tick Shiny when you add one by hand.</p>`; return; }
+  try {
+    const r = await api("shiny", { want: shinyGoal.want, nature: shinyGoal.nature, accounts: goal.accounts });
+    if (tab !== "shiny" || turn !== shinyTurn) return;
+    const by = Object.fromEntries(state.pokemon.map(p => [p.id, p])), left = Object.entries(r.left).map(([k, n]) => `${n} ${k}`).join(", "), hit = (v, i) => shinyGoal.want.includes(ref.stats[i]) && v === 31;
+    const half = (p, item) => `<span>${face(p.species, "s", true)}<span><b>${p.alpha ? MARK + " " : ""}${esc(p.species)}</b> ${sex(p.gender)}<br>${item ? `Holds ${esc(item)}` : "Holds nothing"}</span></span>`;
+    const card = (x, i) => { const a = by[x.a], b = by[x.b], name = x.baby.split(" or ")[0], apart = a.account_id !== b.account_id, risk = [a, b].filter(p => p.alpha && !x.alpha || raidReady(p) || p.trained);
+      return `<button class="card" data-i="${i}"><span class="top tint" style="${tint(name)}"><span><span class="title">${STAR} ${esc(x.baby)}</span><br><span class="small">${x.cost ? `${money(x.cost)} in items` : "No items needed"}</span></span>${face(name, "", true)}</span><span class="duo">${half(a, x.items[0])}${half(b, x.items[1])}</span>
+       <span class="body"><span class="small muted">The baby's IVs, on average</span>${strip(x.average, hit, true)}<span class="small">${x.score > x.before ? `<b>${Math.round(x.score - x.before)} better in total</b> than the better parent` : "No better than the better parent"}</span>
+       <span class="chips">${x.nature ? `<span class="chip">${esc(x.nature)}</span>` : ""}${x.alpha ? `<span class="chip alpha">${MARK}Alpha</span>` : ""}${x.hidden ? `<span class="chip">${GEM} Hidden Ability possible</span>` : ""}${x.ot === "keeps" ? `<span class="chip good">Keeps your OT</span>` : x.ot === "loses" ? `<span class="chip item">Loses your OT</span>` : ""}${risk.length ? `<span class="chip item">Uses up ${risk.some(p => p.alpha && !x.alpha) ? "an Alpha" : "a trained Pokémon"}</span>` : ""}</span>
+       <span class="small muted foot">${esc(apart ? `${account(a.account_id)} and ${account(b.account_id)}` : account(a.account_id))}</span></span></button>`; };
+    const rule = p => { const s = species[p.species]; return s.name === "Ditto" ? "any shiny that can breed" : (s.male === null ? "a shiny of its own family" : `a shiny ${p.gender === "F" ? "male" : "female"} in the ${s.groups.join(" or ")} egg group`) + ", or a shiny Ditto"; };
+    const alone = r.alone.map(id => by[id]);
+    $("#rows").innerHTML = `${r.pairs.length ? `<h3>${plural(r.pairs.length, "pair")} you can breed now</h3><div class="cards">${r.pairs.slice(0, shinyGoal.show).map(card).join("")}</div>${r.pairs.length > shinyGoal.show ? `<div style="text-align:center;margin-top:20px"><button class="btn" id="sh-more">Show more</button></div>` : ""}` : `<h3>No pairs yet</h3><p class="muted">${shinyGoal.nature ? "None of your pairs can pass that nature on." : "None of your shinies fit together."}</p>`}
+     ${alone.length ? `<h3 style="margin-top:26px">Still need a partner</h3><ul class="needs">${alone.map(p => `<li class="get">${face(p.species, "s", true)}<span><b>${esc(p.species)}</b> ${sex(p.gender)} <span class="small muted">${p.ivs.join("/")}, on ${esc(account(p.account_id))}</span><br><span class="small">Look for ${esc(rule(p))}</span></span></li>`).join("")}</ul>` : ""}
+     <p class="small muted" style="margin-top:18px">${left ? `Left out: ${esc(left)}. ` : ""}Two IVs come from the better parent, two can be fixed with Power items and two are averaged. The averages assume the game picks those stats evenly. The rules are from player guides, and so is when a shiny keeps its OT.</p>`;
+    if ($("#sh-more")) $("#sh-more").onclick = () => { shinyGoal.show += 80; shinyView(); };
+    $$("[data-i]").forEach(b => b.onclick = () => { const x = r.pairs[+b.dataset.i]; Object.assign(pair, { a: x.a, b: x.b, item_a: x.items[0] || "", item_b: x.items[1] || "" }); go("pair"); scrollTo(0, 0); });
+  } catch (e) { if (tab === "shiny" && turn === shinyTurn) $("#rows").innerHTML = `<p class="error">${esc(e.message)}</p>`; }
 }
 
 /* ------------------------------------------------------------------ pair */
@@ -276,10 +320,11 @@ const iv = (p, stat) => p.ivs[ref.stats.indexOf(stat)] ?? -1;
 const evolved = id => evolved.ids.has(id);       // is there a Pokemon that evolves from this one?
 // [key, name, test, group]. Two of the same group widen the search, anything else narrows it.
 const TIERS = [[3, 60], [4, 75], [5, 95], [6, 100]];       // the lowest level each raid lets in; higher ones are fine
+const ownOT = p => !!p.ot && p.ot === state.accounts.find(a => a.id === p.account_id)?.ot;       // 6★ raids want four of these
 const KINDS = [["", "Everything", () => true], ["material", "Can breed away", material], ["raid-p", "Physical raiders", p => p.raid === "physical", "raid"], ["raid-s", "Special raiders", p => p.raid === "special", "raid"],
   ["support", "Raid support", p => p.support, "raid"], ["near", "Raid IVs, wrong nature", p => !p.raid && !p.raider && p.species !== "Ditto" && iv(p, "spe") >= 30 && (iv(p, "atk") >= 30 || iv(p, "spa") >= 30)],
   ["trained", "EV trained", p => p.trained], ["alpha", "Alpha", p => p.alpha], ["shiny", "Shiny", p => p.shiny], ["hidden", "Hidden Ability", p => p.hidden], ["egg", "Has an egg move", p => { const s = species[p.species]; return s && p.moves.some(m => s.egg.includes(m) && !s.natural.includes(m)); }],
-  ["ditto", "Ditto", p => p.species === "Ditto"], ["gift", "Starters and gifts", p => p.gift], ["keep", "Marked Keep", p => p.keep], ...TIERS.map(([n, from]) => ["tier" + n, `${n}★ raids`, p => p.level >= from, "tier"]),
+  ["ditto", "Ditto", p => p.species === "Ditto"], ["gift", "Starters and gifts", p => p.gift], ["keep", "Marked Keep", p => p.keep], ["own", "My own OT", ownOT], ...TIERS.map(([n, from]) => ["tier" + n, `${n}★ raids`, p => p.level >= from, "tier"]),
   ["check", "Missing details", p => !p.nature || !p.ability || !p.gender || !p.moves.length || p.ivs.includes(null)]];
 /* Everything under More filters: [field, label for the summary line, test]. */
 const MORE = {
@@ -304,10 +349,10 @@ const total = list => list.reduce((a, v) => a + (v || 0), 0);
 const good = p => p.ivs.filter(v => v === 31).length;
 const SORTS = { new: ["Newest", (a, b) => b.id - a.id], iv: ["Most 31s", (a, b) => good(b) - good(a) || total(b.ivs) - total(a.ivs)], total: ["Highest IVs in total", (a, b) => total(b.ivs) - total(a.ivs)], spe: ["Highest Speed IV", (a, b) => iv(b, "spe") - iv(a, "spe") || total(b.ivs) - total(a.ivs)], evs: ["Most EVs", (a, b) => total(b.evs || []) - total(a.evs || [])], name: ["Name", (a, b) => a.species.localeCompare(b.species)], level: ["Level", (a, b) => (b.level || 0) - (a.level || 0)] };
 function boxView() {
-  $("#main").innerHTML = `<div class="stack"><div class="row between"><h2>My Pokémon</h2><div class="row"><button class="btn" id="add">Add by hand</button>${state.reader ? `<button class="btn go" id="import">Import from game</button>` : ""}</div></div>
+  $("#main").innerHTML = `<div class="stack"><div class="row between"><h2>My Pokémon</h2><div class="row"><button class="btn" id="add">Add by hand</button>${state.imports ? `<button class="btn go" id="import">Import from game</button>` : ""}</div></div>
    <div class="chips" id="accs"><button class="pick" data-a="" aria-pressed="${!filter.account}">All accounts (${state.pokemon.length.toLocaleString("en-US")})</button>${state.accounts.map(a => `<button class="pick" data-a="${a.id}" aria-pressed="${filter.account == a.id}">${esc(a.name)} (${state.pokemon.filter(p => p.account_id === a.id).length})</button>`).join("")}<button class="btn link" id="new-acc">Add account</button>${filter.account ? `<button class="btn link" id="ren-acc">Edit account</button><button class="btn link danger" id="del-acc">Delete account</button>` : ""}</div>
-   <div class="row"><input id="q" type="search" placeholder="Search name, nature, ability or move" aria-label="Search" value="${esc(filter.text)}" style="flex:1 1 260px"><label class="row">Sort by<select id="sort" style="width:auto;margin:0">${options(Object.entries(SORTS).map(([k, v]) => [k, v[0]]), filter.sort)}</select></label></div>
-   <div id="kinds"><div class="chips">${KINDS.filter(k => k[3] !== "tier").map(([k, n]) => `<button class="pick" data-kind="${k}" aria-pressed="${k ? filter.kinds.includes(k) : !filter.kinds.length}">${{ alpha: MARK + " ", hidden: GEM + " ", shiny: STAR + " " }[k] || ""}${n}</button>`).join("")}</div>
+   <div class="row"><input id="q" type="search" placeholder="Search name, nature, ability, move or OT" aria-label="Search" value="${esc(filter.text)}" style="flex:1 1 260px"><label class="row">Sort by<select id="sort" style="width:auto;margin:0">${options(Object.entries(SORTS).map(([k, v]) => [k, v[0]]), filter.sort)}</select></label></div>
+   <div id="kinds"><div class="chips">${KINDS.filter(k => k[3] !== "tier" && (k[0] !== "own" || state.pokemon.some(p => p.ot))).map(([k, n]) => `<button class="pick" data-kind="${k}" aria-pressed="${k ? filter.kinds.includes(k) : !filter.kinds.length}">${{ alpha: MARK + " ", hidden: GEM + " ", shiny: STAR + " " }[k] || ""}${n}</button>`).join("")}</div>
     <div class="chips tiers"><b class="small">High enough level for</b>${TIERS.map(([n, from]) => `<button class="pick" data-kind="tier${n}" aria-pressed="${filter.kinds.includes("tier" + n)}">${n}★ raids <span class="lv">Lv ${from}${from < 100 ? "+" : ""}</span></button>`).join("")}</div></div>
    <div class="chips types" id="types" role="group" aria-label="Type"><b class="small">Is this type, or knows a strong move of it</b>${TYPES.map(t => `<button class="pick type" data-type="${t}" aria-pressed="${filter.types.includes(t)}"><i class="t-${t}"></i>${t}</button>`).join("")}</div>
    <details class="panel filters" id="more-f" ${filterOpen ? "open" : ""}><summary><b>More filters: IVs, nature, moves, ability, level and more</b></summary><div class="filter-grid">
@@ -350,10 +395,10 @@ function active() {
 function rows() {
   active();
   const q = filter.text.trim().toLowerCase(), chosen = KINDS.filter(k => filter.kinds.includes(k[0])), more = Object.entries(MORE).filter(([k]) => filter[k]), least = Object.entries(filter.ivs).map(([k, v]) => [ref.stats.indexOf(k), v]);
-  const list = state.pokemon.filter(p => (!filter.account || p.account_id == filter.account) && chosen.every(k => k[2](p) || k[3] && chosen.some(o => o[3] === k[3] && o[2](p))) && (!filter.types.length || filter.types.some(t => typed(p, t))) && more.every(([k, [, test]]) => test(p, filter[k])) && least.every(([i, v]) => p.ivs[i] >= v) && (!q || [p.species, p.nature, p.ability, p.note, ...p.moves].join(" ").toLowerCase().includes(q))).sort(SORTS[filter.sort][1]);
+  const list = state.pokemon.filter(p => (!filter.account || p.account_id == filter.account) && chosen.every(k => k[2](p) || k[3] && chosen.some(o => o[3] === k[3] && o[2](p))) && (!filter.types.length || filter.types.some(t => typed(p, t))) && more.every(([k, [, test]]) => test(p, filter[k])) && least.every(([i, v]) => p.ivs[i] >= v) && (!q || [p.species, p.nature, p.ability, p.note, p.ot, ...p.moves].join(" ").toLowerCase().includes(q))).sort(SORTS[filter.sort][1]);
   $("#list").innerHTML = list.length ? `<p class="muted small">${list.length.toLocaleString("en-US")} Pokémon${filter.kinds.includes("material") ? ". Plans may use these up. Everything else is protected or can't breed" : ""}. Is something wrong? Press a Pokémon to edit it.</p><div class="cards">${list.slice(0, filter.show).map(p => `<button class="card" data-e="${p.id}"><span class="top tint" style="${tint(p.species)}"><span><span class="title">${p.shiny ? STAR + " " : ""}${p.alpha ? MARK + " " : ""}${esc(p.species)} ${sex(p.gender)}</span><br><span class="small">${p.level ? "Level " + p.level : ""}</span></span>${face(p.species, "", p.shiny)}</span>
       <span class="body">${strip(p.ivs, is31, true)}<span class="small"><b>${esc(p.nature)}</b>${p.ability ? `, ${esc(p.ability)}${p.hidden ? ` ${GEM}` : ""}` : p.hidden ? `, ${GEM}` : ""}</span><span class="small muted">${esc(p.moves.join(", "))}</span>${tags(p) || why(p) ? `<span class="chips">${why(p)}${tags(p)}</span>` : ""}<span class="small muted foot">${esc(account(p.account_id))}<span class="edit">Edit</span></span></span></button>`).join("")}</div>${list.length > filter.show ? `<div style="text-align:center;margin-top:20px"><button class="btn" id="load">Show more</button></div>` : ""}`
-    : state.pokemon.length ? `<p class="muted">No Pokémon match.</p>` : `<h3>No Pokémon yet</h3><p class="muted">Import a recording of your PC box to add them all at once.</p>`;
+    : state.pokemon.length ? `<p class="muted">No Pokémon match.</p>` : `<h3>No Pokémon yet</h3><p class="muted">Press Import from game to add them all at once.</p>`;
   if ($("#load")) $("#load").onclick = () => { filter.show += 120; rows(); };
   $$("[data-e]").forEach(b => b.onclick = () => { const p = state.pokemon.find(x => x.id === +b.dataset.e); form(p, { id: p.id, title: `Edit ${p.species}` }); });
 }
@@ -363,8 +408,8 @@ const dlg = $("#dialog");
 function open_(html, wide) { dlg.className = wide ? "wide" : ""; dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); $$("[data-close]", dlg).forEach(b => b.onclick = () => dlg.close()); }
 function ask(title, text, yes, fn) { open_(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="row"><button class="btn" data-close>Cancel</button><button class="btn danger" id="yes">${esc(yes)}</button></div>`); $("#yes").onclick = async () => { try { await fn(); dlg.close(); } catch (e) { toast(e.message); } }; }
 function nameAccount(id, then) {
-  open_(`<form class="stack"><h2>${id ? "Edit account" : "Add an account"}</h2><label>Account name<input id="nm" value="${id ? esc(account(id)) : ""}" maxlength="40" placeholder="Your character's name"></label>${state.accounts.some(a => a.id !== id) ? `<label>Shares an Account Box with<select id="nm-box">${options(state.accounts.filter(a => a.id !== id).map(a => [a.id, a.name]), state.accounts.find(a => a.id !== id && a.login === state.accounts.find(x => x.id === id)?.login)?.id, "Nobody")}</select></label><p class="small muted">Characters on the same game login share one Account Box, so they can pass Pokémon without trading.</p>` : ""}<p class="error" id="err"></p><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn go">${id ? "Save" : "Add account"}</button></div></form>`);
-  $("form", dlg).onsubmit = async e => { e.preventDefault(); try { state = await api("account", { id, name: $("#nm").value, shares: +$("#nm-box")?.value || null }); dlg.close(); if (!id) filter.account = String(state.accounts.at(-1).id); boxView(); then && then(); } catch (x) { $("#err").textContent = x.message; } };
+  open_(`<form class="stack"><h2>${id ? "Edit account" : "Add an account"}</h2><label>Account name<input id="nm" value="${id ? esc(account(id)) : ""}" maxlength="40" placeholder="Your character's name"></label>${state.accounts.some(a => a.id !== id) ? `<label>Shares an Account Box with<select id="nm-box">${options(state.accounts.filter(a => a.id !== id).map(a => [a.id, a.name]), state.accounts.find(a => a.id !== id && a.login === state.accounts.find(x => x.id === id)?.login)?.id, "Nobody")}</select></label><p class="small muted">Characters on the same game login share one Account Box, so they can pass Pokémon without trading.</p>` : ""}${id ? `<label>OT name<input id="nm-ot" value="${esc(state.accounts.find(a => a.id === id)?.ot)}" maxlength="40" placeholder="Filled in when you import the game's export"></label><p class="small muted">The name shown as OT on Pokémon this character caught or hatched. The My own OT filter uses it.</p>` : ""}<p class="error" id="err"></p><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn go">${id ? "Save" : "Add account"}</button></div></form>`);
+  $("form", dlg).onsubmit = async e => { e.preventDefault(); try { state = await api("account", { id, name: $("#nm").value, shares: +$("#nm-box")?.value || null, ...(id ? { ot: $("#nm-ot").value } : {}) }); dlg.close(); if (!id) filter.account = String(state.accounts.at(-1).id); boxView(); then && then(); } catch (x) { $("#err").textContent = x.message; } };
 }
 const needAccount = fn => state.accounts.length ? fn() : nameAccount(null, fn);
 function form(p = {}, o = {}) {
@@ -378,6 +423,7 @@ function form(p = {}, o = {}) {
    <label>Ability<select id="f-ability" class="${u("ability")}"></select></label>
    <fieldset><legend>Moves</legend><div class="grid2" style="gap:6px">${moves.map((m, i) => `<input class="f-move ${u("moves")}" list="dl-moves" value="${esc(m)}" aria-label="Move ${i + 1}" autocomplete="off">`).join("")}</div></fieldset>
    <label>Raids<select id="f-raider">${options([["physical", "Raid ready, physical"], ["special", "Raid ready, special"], ["support", "Raid ready, support"], ["no", "Not for raids"]], p.raider, "Automatic: goes by IVs, nature, ability and moves")}</select></label>
+   <label>Original Trainer (OT)<input id="f-ot" maxlength="40" value="${esc(p.ot)}" autocomplete="off" placeholder="Not known. The game's export fills this in"></label>
    <div class="row" style="gap:10px 18px;flex-wrap:wrap">${[["hidden", "Hidden Ability unlocked"], ["shiny", "Shiny"], ["alpha", "Alpha"], ["keep", "Keep: never use for breeding"], ["stock", "OK to breed away, even if it's a raid or trained Pokémon"]].map(([k, t]) => `<label class="check"><input type="checkbox" id="f-${k}" ${p[k] ? "checked" : ""}>${t}</label>`).join("")}</div>
    <p class="error" id="err"></p><div class="row between"><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn go">Save</button></div>${o.id ? `<button type="button" class="btn link danger" id="del">Delete</button>` : ""}</div></form>`);
   const fill = () => { const s = species[findName($("#f-species").value)];
@@ -393,22 +439,45 @@ function form(p = {}, o = {}) {
   ivs[0].onpaste = e => { const t = e.clipboardData.getData("text").match(/\d+/g); if (t?.length === 6) { e.preventDefault(); ivs.forEach((x, i) => x.value = t[i]); } };
   $("form", dlg).onsubmit = async e => { e.preventDefault();
     const num = v => v.trim() === "" ? null : Number(v), ab = $("#f-ability").value;
-    const d = { ...p, species: findName($("#f-species").value), account_id: +$("#f-acc").value, ivs: ivs.map(x => num(x.value)), gender: $("#f-gender").value, nature: $("#f-nature").value, level: num($("#f-level").value), ability: ab, hidden: $("#f-hidden").checked, evs: $$(".f-ev", dlg).map(x => num(x.value) || 0), moves: $$(".f-move", dlg).map(m => m.value.trim()).filter(Boolean), shiny: $("#f-shiny").checked, alpha: $("#f-alpha").checked, keep: $("#f-keep").checked, stock: $("#f-stock").checked, raider: $("#f-raider").value };
+    const d = { ...p, species: findName($("#f-species").value), account_id: +$("#f-acc").value, ivs: ivs.map(x => num(x.value)), gender: $("#f-gender").value, nature: $("#f-nature").value, level: num($("#f-level").value), ability: ab, hidden: $("#f-hidden").checked, evs: $$(".f-ev", dlg).map(x => num(x.value) || 0), moves: $$(".f-move", dlg).map(m => m.value.trim()).filter(Boolean), shiny: $("#f-shiny").checked, alpha: $("#f-alpha").checked, keep: $("#f-keep").checked, stock: $("#f-stock").checked, raider: $("#f-raider").value, ot: $("#f-ot").value };
     try { if (o.save) { o.save(d); return; } state = await api("pokemon", { pokemon: d, id: o.id, consumes: o.consumes }); dlg.close(); toast("Saved"); lastPlan = null; o.done ? o.done() : boxView(); } catch (x) { $("#err").textContent = x.message; } };
   if ($("#del")) $("#del").onclick = () => ask(`Delete ${p.species}?`, "This removes it from this app. Nothing changes in the game.", "Delete", async () => { state = await api("delete-pokemon", { id: o.id }); lastPlan = null; boxView(); });
 }
 
 /* ---------------------------------------------------------------- import */
 function importer() {
-  open_(`<div class="stack"><h2>Import from game</h2><p>Open your PC box and start a screen recording with ${state.reader === "windows" ? "<b>Win + Alt + R</b> (the same keys stop it, and the video is in Videos, Captures)" : "<b>Cmd + Shift + 5</b>"}. Go through each Pokémon with the arrow keys or by clicking, at any pace that lets the panel on the left update. Then drop the video here. Screenshots of a single Pokémon work too.</p>
+  open_(`<div class="stack"><h2>Import from game</h2>
    <label>Which account is this?<select id="i-acc">${options(state.accounts.map(a => [a.id, a.name]), filter.account || state.accounts[0].id)}</select></label>
-   <div class="drop" id="drop"><p style="margin:0 auto 10px">Drop a recording or screenshots here</p><button class="btn go" id="choose">Choose files</button><input type="file" id="file" accept="video/*,image/*,.mov,.mp4" multiple hidden></div>
-   <p class="small muted">Everything is read on this computer. Reading isn't perfect, so you check the results before they're saved, and you can edit any Pokémon later under My Pokémon.</p><p class="error" id="err"></p><button class="btn" data-close>Cancel</button></div>`);
+   <div class="howto"><ol><li>To get all of your Pokémon, first <b>move the ones in your Account Box into your normal PC boxes</b>. The game leaves the Account Box out.</li><li>In PokeMMO open <b>Settings</b>, then <b>Utilities</b>.</li><li>Next to Dump Moddable Resources, press <b>Run Utility</b>.</li><li>Tick only <b>Possessed Pokémon</b> and press <b>Yes</b>.</li><li>Come back here. Your Pokémon show up by themselves.</li></ol><img src="export-howto.gif" alt="PokeMMO's settings: Utilities, Dump Moddable Resources, Possessed Pokémon ticked, Yes"></div>
+   <div class="banner" id="ready" role="status"><p>Looking for PokeMMO…</p></div>
+   <details id="where"><summary>Not working? Add the file yourself</summary><ol style="margin:10px 0 12px;padding-left:1.3em"><li><button class="btn" id="show">Open the folder</button> <span class="small" id="shown" role="status"></span></li><li>Drag <b>dump.zip</b> from that window onto this box.</li></ol>
+    <div class="drop" id="drop"><p style="margin:0 auto 10px">Drop dump.zip here</p><button class="btn go" id="choose">Choose file</button><input type="file" id="file" accept=".zip" hidden></div></details>
+   <p class="small muted"><b>More than one character?</b> Import each one here before you run the utility on the next, because the game replaces the file every time. Your other accounts stay as they are in this app. Import again any time to bring your list up to date. Everything is read on this computer.</p><p class="error" id="err"></p><button class="btn" data-close>Cancel</button></div>`, true);
+  $("#show").onclick = async () => { try { const { found } = await api("show-export", {}); $("#shown").textContent = found ? "Opened. dump.zip is picked out for you." : "Opened, but there's no dump.zip yet. Run the utility in the game first."; } catch (e) { $("#shown").textContent = e.message; } };
   const drop = $("#drop"); $("#choose").onclick = () => $("#file").click(); $("#file").onchange = e => take([...e.target.files]);
   drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); }; drop.ondragleave = () => drop.classList.remove("over"); drop.ondrop = e => { e.preventDefault(); take([...e.dataTransfer.files]); };
+  // Watches for the file. One made while this is open is read right away; an older one waits for a press.
+  const box = $("#ready"), use = () => takeExport(null, +$("#i-acc").value); let first, last, shown;
+  const say = (k, h) => { if (k !== shown) { shown = k; box.innerHTML = h; } };
+  const check = async () => { if (!box.isConnected || !dlg.open) return;
+    const r = await api("export-ready").catch(() => null); if (!box.isConnected || !dlg.open) return;
+    if (r) { const { at, game } = r; first ??= at || 0;
+      if (at && at !== first && at === last) return use();        // the same twice, so the game has finished writing it
+      last = at;
+      if (at && at === first) { const m = Math.max(0, Math.round((Date.now() / 1000 - at) / 60)), when = m < 1 ? "just now" : m < 60 ? plural(m, "minute") + " ago" : m < 1440 ? plural(Math.round(m / 60), "hour") + " ago" : plural(Math.round(m / 1440), "day") + " ago";
+        say("old" + when, `<h3 style="margin:0 0 4px">Found your Pokémon</h3><p>The game saved them ${when}, from whichever character was playing then. Changed anything since? Run the utility again.</p><button class="btn" id="use">Use these</button>`); $("#use").onclick = use; }
+      else if (at) say("new", "<p>Found your Pokémon. Reading them…</p>");
+      else if (game) say("wait", `<h3 style="margin:0 0 4px">Found PokeMMO</h3><p>Now follow the steps above in the game. This moves on by itself.</p>`);
+      else say("none", `<h3 style="margin:0 0 4px">Open PokeMMO so I can find it</h3><p>Leave the game running and come back here.</p>`); }
+    setTimeout(check, 2000); };
+  check();
 }
+const SCANNER = false;       // version 1.0 read screen recordings; the code still works, but the export is exact
 async function take(files) {
-  if (!files.length) return; const acc = +$("#i-acc").value, found = [], failed = [], missed = [];
+  if (!files.length) return;
+  const dump = files.find(f => /\.zip$/i.test(f.name)); if (dump) return takeExport(dump, +$("#i-acc").value);
+  if (!SCANNER) { $("#err").textContent = "That isn't dump.zip. Follow the steps above to make it."; return; }
+  const acc = +$("#i-acc").value, found = [], failed = [], missed = [];
   dlg.oncancel = e => e.preventDefault();
   open_(`<div class="stack"><div class="row between"><h2>Reading your Pokémon…</h2><b id="seen" role="status"></b></div><progress id="pg"></progress><p class="muted" id="pt">Opening files. The very first import takes a little longer.</p>
    <div class="live" id="live" hidden><figure id="film"><figcaption>Your recording</figcaption><video muted playsinline></video></figure><figure><figcaption>What it's reading</figcaption><div class="scan"><img alt=""><div></div></div></figure><div><p class="small muted" style="margin:0 0 6px">What it read</p><div id="read"></div></div></div><div class="caught" id="caught" aria-hidden="true"></div></div>`, true);
@@ -431,6 +500,39 @@ async function take(files) {
   const elsewhere = {}; state.pokemon.filter(p => p.account_id !== acc).forEach(p => elsewhere[id(p)] = p.account_id);
   found.forEach(r => { r.dup = have[id(r.draft)]-- > 0; r.shared = !r.dup && /^Account Box/.test(r.box || "") ? elsewhere[id(r.draft)] : null; r.on = !r.dup && !r.shared; });
   review(found, acc, failed, missed);
+}
+/* The game's export: exact, so there's nothing to check. What's already in the list is brought up to date instead of added again. */
+async function takeExport(f, acc) {
+  open_(`<div class="stack"><h2>Reading the game's export…</h2><progress></progress></div>`);
+  let r; try { r = f ? await api("read-export", f) : await api("use-export", {}); if (!r.found.length) throw new Error("There are no Pokémon in that file."); } catch (e) { importer(); $("#i-acc").value = acc; $("#err").textContent = e.message; return; }
+  const id = d => [species[d.species]?.line, d.nature, d.ivs.join()].join();       // by family, so one that evolved is still recognised
+  const uids = {}, looks = {}; state.pokemon.forEach(p => { if (p.uid) uids[p.uid] = p; else (looks[p.account_id + "|" + id(p)] ??= []).push(p); });
+  const hits = a => r.found.filter(d => d.uid && uids[d.uid] ? uids[d.uid].account_id === a : looks[a + "|" + id(d)]).length;
+  const best = state.accounts.map(a => a.id).sort((a, b) => hits(b) - hits(a))[0], moved = best !== acc && hits(best) > Math.max(hits(acc), r.found.length / 4);
+  if (moved) acc = best;
+  const LOOK = { species: "evolved", level: "level", moves: "moves", evs: "EVs", ability: "ability", hidden: "Hidden Ability", gender: "gender", shiny: "shiny", alpha: "Alpha", nature: "nature", ivs: "IVs" };
+  const same = (k, a, b) => k === "evs" ? String(a || [0, 0, 0, 0, 0, 0]) === String(b) : k === "moves" ? [...a].sort().join() === [...b].sort().join() : String(a) === String(b);
+  // Exact ones first, then one that evolved, so twins of a family don't swap places.
+  const taken = new Set(), claim = (d, a, strict) => { const p = (looks[a + "|" + id(d)] || []).find(p => !taken.has(p.id) && (!strict || p.species === d.species && p.level === d.level)); if (p) taken.add(p.id); return p; };
+  const list = r.found.map(d => { const p = uids[d.uid]; if (p) taken.add(p.id); return { d, p }; });
+  for (const strict of [true, false]) list.forEach(x => { x.p ||= claim(x.d, acc, strict); });
+  // Not in its own account's export any more, but in this one: it was moved here.
+  const left = new Set(state.pokemon.filter(p => p.uid).map(p => p.account_id));
+  list.forEach(x => { if (!x.p) { const p = state.accounts.filter(a => a.id !== acc && left.has(a.id)).flatMap(a => looks[a.id + "|" + id(x.d)] || []).find(p => !taken.has(p.id)); if (p) { taken.add(p.id); x.p = p; } } });
+  list.forEach(x => { if (!x.p) x.other = state.accounts.find(a => a.id !== acc && looks[a.id + "|" + id(x.d)]?.some(p => !taken.has(p.id)))?.name;
+    x.diff = x.p ? Object.keys(LOOK).filter(k => !same(k, x.p[k], x.d[k])).map(k => LOOK[k]) : []; if (x.p && x.p.account_id !== acc) x.diff.unshift(`moved here from ${account(x.p.account_id)}`); x.on = !x.other; });
+  const gone = state.pokemon.filter(p => p.account_id === acc && !taken.has(p.id));
+  const news = list.filter(x => !x.p), changed = list.filter(x => x.diff.length), rest = list.length - news.length - changed.length;
+  const table = (rows, tick) => `<div class="scroll" style="max-height:34vh"><table><tbody>${rows.map(x => `<tr><td>${tick ? `<input type="checkbox" data-new="${list.indexOf(x)}" ${x.on ? "checked" : ""} aria-label="Include ${esc(x.d.species)}">` : ""}</td><td>${face(x.d.species, "s", x.d.shiny)}</td><td><span class="name">${esc(x.d.species)}</span> ${sex(x.d.gender)} <span class="small muted">Lv ${x.d.level}${x.d.alpha ? " · Alpha" : ""}${x.d.shiny ? " · Shiny" : ""}</span></td><td>${strip(x.d.ivs, is31)}</td><td>${esc(x.d.nature)}</td><td class="small">${x.other ? `Already under ${esc(x.other)}` : esc(x.diff.join(", ") || x.d.moves.join(", "))}</td></tr>`).join("")}</tbody></table></div>`;
+  open_(`<div class="stack"><h2>${plural(list.length, "Pokémon", "Pokémon")} in the game's export</h2>
+   ${moved ? `<p><b>These are ${esc(account(acc))}'s Pokémon</b>, so that's where they'll go.</p>` : ""}${r.skipped.length ? `<p class="error">Couldn't read ${r.skipped.length}: ${esc(r.skipped.join(", "))}</p>` : ""}
+   ${news.length ? `<h3>${news.length} new</h3>${table(news, true)}` : ""}${changed.length ? `<h3>${changed.length} changed since last time</h3>${table(changed)}` : ""}
+   ${rest ? `<p>${rest} ${news.length || changed.length ? "more " : ""}already in your list, with the same details.</p>` : ""}
+   ${gone.length ? `<details><summary>${gone.length} in your list ${gone.length === 1 ? "isn't" : "aren't"} in this file</summary><p class="small">They stay in your list. The export leaves out the Account Box, so they may be in there. If you traded, sold or bred one away, delete it under My Pokémon: ${esc(gone.map(p => `${p.species} (${p.nature || "nature unknown"}, Lv ${p.level ?? "?"})`).join(", "))}</p></details>` : ""}
+   <p class="small muted">Saving also adds each one's OT. Your own marks, like Keep and Raids, stay as they are.</p>
+   <p class="error" id="err"></p><div class="row"><button class="btn" data-close>Cancel</button><button class="btn go" id="save">Save to ${esc(account(acc))}</button></div></div>`, true);
+  $$("[data-new]").forEach(b => b.onchange = () => { list[+b.dataset.new].on = b.checked; });
+  $("#save").onclick = async () => { $("#save").disabled = true; try { state = await api("import-export", { account_id: acc, ot: r.ot, pokemon: list.filter(x => x.p || x.on).map(x => ({ ...x.d, id: x.p?.id })) }); dlg.close(); toast("Saved"); lastPlan = null; filter.account = String(acc); boxView(); } catch (e) { $("#err").textContent = e.message; $("#save").disabled = false; } };
 }
 /* Shows the reading as it happens: the recording, the panel with every line found in it, and what that says. */
 function watch(f, j) {
@@ -470,13 +572,13 @@ const isDark = () => (document.documentElement.dataset.theme || (systemDark.matc
 const themeLabel = () => { $("#theme").textContent = isDark() ? "Light mode" : "Dark mode"; };
 $("#theme").onclick = () => { const t = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = t; localStorage.setItem("theme", t); themeLabel(); };
 systemDark.onchange = themeLabel; themeLabel();
-function go(t) { tab = t; remember({ tab }); $$("#tabs button").forEach(b => b.dataset.tab === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")); ({ plan: planView, sweep: sweepView, alpha: sweepView, pair: pairView, box: boxView })[t](); }
+function go(t) { tab = t; remember({ tab }); $$("#tabs button").forEach(b => b.dataset.tab === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")); ({ plan: planView, sweep: sweepView, alpha: sweepView, shiny: shinyView, pair: pairView, box: boxView })[t](); }
 (async () => {
   try {
     [ref, state, colours] = await Promise.all([api("reference"), api("state"), fetch("pokemon/colours.json").then(r => r.ok ? r.json() : {}).catch(() => ({}))]);
     ref.species.forEach(s => species[s.name] = s);
     $("#dl-species").innerHTML = options(ref.species.map(s => s.name)); $("#dl-moves").innerHTML = options(ref.moves);
     $$("#tabs button").forEach(b => b.onclick = () => go(b.dataset.tab));
-    go(["plan", "sweep", "alpha", "pair", "box"].includes(saved.tab) ? saved.tab : "plan");
+    go(["plan", "sweep", "alpha", "shiny", "pair", "box"].includes(saved.tab) ? saved.tab : "plan");
   } catch (e) { $("#main").innerHTML = `<p class="error">${esc(e.message)}</p>`; }
 })();

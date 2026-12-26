@@ -42,6 +42,11 @@ class Merge(unittest.TestCase):
         found, _ = merge([shot(0, 0, panel()), shot(1, 0, panel(), title="re: Calm /30/31/31 box"), shot(2, 0, panel())], REF)
         self.assertEqual(len(found), 1)
 
+    def test_hover_text_on_both_sides_of_the_title(self):
+        found, _ = merge([shot(0, 0, panel(), 200), shot(1, 1, panel(ivs="1/2/3/4/5/6"), 93, title="/30/31/31/31 box 1/0/0/0/0/0"),
+                          shot(2, 1, panel(ivs="1/2/3/4/5/6"))], REF)
+        self.assertEqual([f["box"] for f in found], ["box", "box"])
+
     def test_two_boxes_with_one_name(self):
         a = [shot(0, 0, panel()), shot(1, 1, panel(ivs="1/2/3/4/5/6")), shot(2, 2, panel(ivs="7/2/3/4/5/6"))]
         found, missed = merge(a + [shot(3, 0, panel(ivs="9/9/9/9/9/9"), occ="1" + "0" * 40 + "1" * 19)], REF)

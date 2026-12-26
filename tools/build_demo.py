@@ -5,6 +5,7 @@ Only use a list you're happy to publish. Rerun after changing the planner or dat
 import json
 import multiprocessing
 import shutil
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -35,6 +36,12 @@ if __name__ == "__main__":
     from app import overview, server
     from app.reference import STATS
     shutil.copyfile(sys.argv[1], OUT / "demo.sqlite")
+    with sqlite3.connect(OUT / "demo.sqlite") as c:       # other players' names stay out of the public demo
+        have = {t: [r[1] for r in c.execute("PRAGMA table_info(%s)" % t)] for t in ("accounts", "pokemon")}
+        for table, column in (("accounts", "ot"), ("pokemon", "ot"), ("pokemon", "uid")):
+            if column in have[table]:
+                c.execute("UPDATE %s SET %s=NULL" % (table, column))
+    c.close()
     shutil.copyfile(ROOT / "web/pokemon/colours.json", OUT / "colours.json")
     app = setup()
     sweeps, jobs = {}, []
@@ -55,7 +62,7 @@ if __name__ == "__main__":
     print(len(jobs), "plans", flush=True)
     with multiprocessing.Pool(max(2, multiprocessing.cpu_count() // 2), begin, (found,)) as pool:
         plans = dict(pool.imap_unordered(plan, jobs))
-    first = {"reference": server.reference(), "state": dict(app.state(), reader=False), "sweeps": sweeps, "plans": plans}
+    first = {"reference": server.reference(), "state": dict(app.state(), reader=False, imports=False), "sweeps": sweeps, "plans": plans}
     for name, data in (("first.json", first), ("found.json", list(found.items()))):
         (OUT / name).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
         print(name, (OUT / name).stat().st_size // 1024, "KB")

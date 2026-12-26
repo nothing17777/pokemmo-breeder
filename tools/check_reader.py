@@ -4,6 +4,7 @@ python tools/check_reader.py <reader program> [output folder] [another copy of t
 """
 import collections
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,7 +23,9 @@ SAMPLE = ROOT / "media/sample-recording.mp4"
 
 def compare(found, missed, ref, start):
     """Prints every difference -> how many are completely right."""
-    truth = Store(ROOT / "site/demo/demo.sqlite", ref).pokemon()
+    with tempfile.TemporaryDirectory() as d:       # a copy: opening an older list upgrades the file
+        store = Store(Path(shutil.copy(ROOT / "site/demo/demo.sqlite", d)), ref)
+        truth = store.pokemon()
     flat = lambda p: {f: (p[f] or [0] * 6) if f == "evs" else bool(p[f]) if f in ("hidden", "alpha", "shiny") else p[f] for f in FIELDS}
     left, silent, exact, fields = [flat(p) for p in truth], 0, 0, collections.Counter()
     drafts = [(flat(f["draft"]), f) for f in found]

@@ -150,3 +150,8 @@ nav .alpha-mark { margin-right: 6px; } nav button[aria-current] .alpha-mark { co
 .chip.off { border: 0; font: inherit; font-size: 14px; font-weight: 600; padding: 5px 10px; color: inherit; cursor: pointer; } #active { align-items: center; } #active:empty { display: none; }
 @media (max-width: 720px) { .filter-grid { grid-template-columns: 1fr 1fr; } }
 .chip .star { color: inherit; text-shadow: none; }
+nav .star { margin-right: 6px; } nav button[aria-current] .star { color: #fff; text-shadow: none; } .preset[aria-pressed=true] .star { text-shadow: none; }
+.duo { display: grid; padding-top: 6px; } .duo > span { display: flex; align-items: center; gap: 10px; padding: 2px 14px; font-size: 14px; line-height: 1.25; } .duo b { font-size: 15px; }
+.howto { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 18px; align-items: start; } .howto img { width: 100%; border-radius: 10px; display: block; } .howto ol { margin: 0; padding-left: 1.3em; } .howto li { margin-bottom: 7px; }
+@media (max-width: 600px) { .howto { grid-template-columns: 1fr; } }
+code { background: var(--sunk); border-radius: 6px; padding: 2px 6px; font-size: 14px; overflow-wrap: anywhere; }

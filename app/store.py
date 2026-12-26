@@ -7,7 +7,7 @@ from .reference import NATURES, STATS
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
-CREATE TABLE IF NOT EXISTS accounts (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, login INTEGER);
+CREATE TABLE IF NOT EXISTS accounts (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, login INTEGER, ot TEXT);
 CREATE TABLE IF NOT EXISTS pokemon (
     id INTEGER PRIMARY KEY,
     account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -15,12 +15,13 @@ CREATE TABLE IF NOT EXISTS pokemon (
     ivs TEXT NOT NULL, moves TEXT NOT NULL DEFAULT '[]',
     hidden INTEGER NOT NULL DEFAULT 0, shiny INTEGER NOT NULL DEFAULT 0,
     alpha INTEGER NOT NULL DEFAULT 0, keep INTEGER NOT NULL DEFAULT 0,
-    stock INTEGER NOT NULL DEFAULT 0, evs TEXT, raider TEXT,
+    stock INTEGER NOT NULL DEFAULT 0, evs TEXT, raider TEXT, ot TEXT, uid TEXT,
     note TEXT NOT NULL DEFAULT '', added TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 """
 FIELDS = ("account_id", "species", "gender", "nature", "ability", "level", "ivs", "moves",
-          "hidden", "shiny", "alpha", "keep", "stock", "note", "evs", "raider")
+          "hidden", "shiny", "alpha", "keep", "stock", "note", "evs", "raider", "ot", "uid")
+EXACT = ("species", "gender", "nature", "ability", "level", "ivs", "moves", "hidden", "shiny", "alpha", "evs", "ot", "uid")      # what the game's export knows; the rest is the player's own
 RAIDER = ("physical", "special", "support", "no")      # the player's own word on raids; None goes by the rule
 FLAGS = ("hidden", "shiny", "alpha", "keep", "stock")      # stock: fine to breed away, even if it fits a raid role
 
@@ -34,12 +35,10 @@ class Store:
     @staticmethod
     def upgrade(c):
         c.executescript(SCHEMA)
-        if "login" not in [r["name"] for r in c.execute("PRAGMA table_info(accounts)")]:
-            c.execute("ALTER TABLE accounts ADD COLUMN login INTEGER")
-        have = [r["name"] for r in c.execute("PRAGMA table_info(pokemon)")]
-        for name, kind in (("stock", "INTEGER NOT NULL DEFAULT 0"), ("evs", "TEXT"), ("raider", "TEXT")):
-            if name not in have:
-                c.execute("ALTER TABLE pokemon ADD COLUMN %s %s" % (name, kind))
+        for table, name, kind in (("accounts", "login", "INTEGER"), ("accounts", "ot", "TEXT"), ("pokemon", "stock", "INTEGER NOT NULL DEFAULT 0"),
+                                  ("pokemon", "evs", "TEXT"), ("pokemon", "raider", "TEXT"), ("pokemon", "ot", "TEXT"), ("pokemon", "uid", "TEXT")):
+            if name not in [r["name"] for r in c.execute("PRAGMA table_info(%s)" % table)]:
+                c.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, name, kind))
 
     def connect(self):
         c = sqlite3.connect(self.path)
@@ -56,7 +55,7 @@ class Store:
             c.close()
 
     def accounts(self):
-        return self.run(lambda c: [dict(r) for r in c.execute("SELECT id, name, COALESCE(login, id) AS login FROM accounts ORDER BY id")])
+        return self.run(lambda c: [dict(r) for r in c.execute("SELECT id, name, COALESCE(login, id) AS login, ot FROM accounts ORDER BY id")])
 
     def save_account(self, name, id=None):
         name = str(name or "").strip()[:40]
@@ -69,6 +68,10 @@ class Store:
             return self.run(lambda c: c.execute("INSERT INTO accounts(name) VALUES (?)", (name,)).lastrowid)
         except sqlite3.IntegrityError:
             raise ValueError("You already have an account called %s." % name)
+
+    def set_ot(self, id, ot):
+        """The name the game shows as OT on what this character catches and hatches."""
+        self.run(lambda c: c.execute("UPDATE accounts SET ot=? WHERE id=?", (str(ot or "").strip()[:40] or None, id)))
 
     def share_box(self, id, other):
         """Characters on one game login share an Account Box. `other` is one of them, or None for on its own."""
@@ -131,7 +134,8 @@ class Store:
         ability = d.get("ability") or None
         out = dict(account_id=d.get("account_id"), species=s["name"], gender=gender, nature=d.get("nature") or None,
                    ability=ability, level=level, ivs=json.dumps(ivs), moves=json.dumps(moves),
-                   note=str(d.get("note") or "")[:300], evs=json.dumps(evs) if evs else None, raider=d.get("raider") or None)
+                   note=str(d.get("note") or "")[:300], evs=json.dumps(evs) if evs else None, raider=d.get("raider") or None,
+                   ot=str(d.get("ot") or "").strip()[:40] or None, uid=str(d.get("uid") or "")[:40] or None)
         out.update({f: int(bool(d.get(f))) for f in FLAGS})
         if ability and ability == s["hidden"]:
             out["hidden"] = 1
@@ -147,6 +151,8 @@ class Store:
             for i in consumes:
                 if c.execute("DELETE FROM pokemon WHERE id=?", (i,)).rowcount != 1:
                     raise ValueError("One of the parents is no longer in your list. Reload and plan again.")
+            if consumes and not row["ot"] and not row["shiny"]:        # whoever hatches it is its OT; a shiny can keep another
+                row["ot"] = c.execute("SELECT ot FROM accounts WHERE id=?", (row["account_id"],)).fetchone()["ot"]
             values = [row[f] for f in FIELDS]
             if id:
                 c.execute("UPDATE pokemon SET %s WHERE id=?" % ",".join(f + "=?" for f in FIELDS), values + [id])
@@ -168,6 +174,29 @@ class Store:
                 ",".join(FIELDS), ",".join("?" * len(FIELDS))), [[r[f] for f in FIELDS] for r in rows]))
         except sqlite3.IntegrityError:
             raise ValueError("Choose which account these are on.")
+
+    def save_export(self, account_id, mons, ot=None):
+        """From the game's export. One with an id is already in the list: it gets the game's details, and keeps the player's own marks and notes."""
+        rows = []
+        for d in mons:
+            try:
+                rows.append((d.get("id"), self.clean(dict(d, account_id=account_id))))
+            except ValueError as e:
+                raise ValueError("%s: %s" % (d.get("species") or "unnamed", e))
+
+        def write(c):
+            if not c.execute("SELECT 1 FROM accounts WHERE id=?", (account_id,)).fetchone():
+                raise ValueError("Choose which account these are on.")
+            for id, r in rows:
+                if id:
+                    some = ("account_id",) + EXACT
+                    if c.execute("UPDATE pokemon SET %s WHERE id=?" % ",".join(f + "=?" for f in some), [r[f] for f in some] + [id]).rowcount != 1:
+                        raise ValueError("Your list changed in the meantime. Import the file again.")
+                else:
+                    c.execute("INSERT INTO pokemon(%s) VALUES (%s)" % (",".join(FIELDS), ",".join("?" * len(FIELDS))), [r[f] for f in FIELDS])
+            if ot:
+                c.execute("UPDATE accounts SET ot=? WHERE id=? AND ot IS NULL", (str(ot)[:40], account_id))
+        self.run(write)
 
     def delete_pokemon(self, id):
         self.run(lambda c: c.execute("DELETE FROM pokemon WHERE id=?", (id,)))

@@ -37,6 +37,10 @@ def key(text):
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
+# Moves the client's files spell in an older way than the game shows them.
+ALIASES = {"faintattack": "Feint Attack", "hijumpkick": "High Jump Kick", "smellingsalt": "Smelling Salts", "visegrip": "Vise Grip", "vicegrip": "Vise Grip", "hail": "Snowscape"}
+
+
 FIVE_NATURES = {"Jolly": "atk", "Adamant": "atk", "Timid": "spa", "Modest": "spa"}      # 5x31 attackers, one choice each
 
 
