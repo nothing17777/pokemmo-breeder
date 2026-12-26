@@ -3,12 +3,16 @@
     python3 tools/build_reference.py "/path/to/White.nds"
 
 Egg groups and spellings come from breedsim, flags and names from PokeAPI's
-CSVs, and egg moves / level-up moves / TMs / abilities from your own Gen 5 ROM.
-The ROM is only read; nothing but ids ends up in the output. The app itself
-only needs reference.json, so this rarely has to be run again.
+CSVs, and stats and types from your own Gen 5 ROM, which is only read.
+
+Moves and abilities are PokeMMO's own. In the game press Settings, Utilities,
+Dump Moddable Resources, and put the dump.zip it makes in data/source/pokemmo-dump.
+Do that again after an update that changes moves.
 """
-import csv, json, struct, sys
+import csv, json, struct, sys, zipfile
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from app.reference import key
 from nds import files, narc
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,6 +43,44 @@ def rows(name):
 
 def english(name, key):
     return {int(r[key]): r["name"] for r in rows(name) if r["local_language_id"] == "9"}
+
+
+# Moves that hit harder than their listed power: several hits, or a condition raids meet.
+STRONG = {"Assurance", "Hex", "Brine", "Icicle Spear", "Rock Blast", "Bullet Seed", "Pin Missile", "Bonemerang", "Tail Slap", "Dual Chop"}
+# Strong on paper only: they faint the user, need a sleeping target, get interrupted, or use the target's own Attack.
+WEAK = {"Explosion", "Self-Destruct", "Dream Eater", "Focus Punch", "Foul Play", "Snore", "Synchronoise", "Last Resort"}
+
+
+def as_in_game(out, moves, abilities):
+    """Replace the Gen 5 moves and abilities with what the PokeMMO client says."""
+    with zipfile.ZipFile(SRC / "pokemmo-dump" / "dump.zip") as z:
+        game = {m["id"]: m for m in json.loads(z.read("info/monsters.json"))}
+        skills = json.loads(z.read("info/skills.json"))
+    spell = {key(m): m for m in moves}
+    spell.update({"faintattack": "Feint Attack", "hijumpkick": "High Jump Kick", "smellingsalt": "Smelling Salts", "visegrip": "Vise Grip", "vicegrip": "Vise Grip", "hail": "Snowscape"})
+    names = {key(a): a for a in abilities}
+    for s in out:
+        g, learn = game[s["id"]], {}
+        level = {}
+        for m in g["moves"]:
+            name = spell[key(m["name"])]
+            learn.setdefault(m["type"], {})[name] = 1
+            if m["type"] == "level":
+                level[name] = min(m["level"], level.get(name, 101))
+        kinds = {"level", "TM??", "TUTOR", "EGG", "EGG & ITEM", "PREVO", "EVOLVE", "SPECIAL"}
+        assert set(learn) <= kinds, set(learn) - kinds
+        first, second, hidden = [None if a["name"] == "--" else names.setdefault(key(a["name"]), a["name"]) for a in g["abilities"]]
+        s.update(level=level, tm=list(learn.get("TM??", ())), tutor=list(learn.get("TUTOR", ())), grow=list(learn.get("EVOLVE", ())), before=list(learn.get("PREVO", ())),
+                 egg=list(learn.get("EGG", ())) + list(learn.get("EGG & ITEM", ())), egg_item=list(learn.get("EGG & ITEM", ())), special=list(learn.get("SPECIAL", ())),
+                 abilities=list(dict.fromkeys(a for a in (first, second) if a)), hidden=hidden if hidden not in (first, second) else None)
+    kinds, strong = {}, {}
+    for m in skills:
+        if key(m["name"]) in spell:        # the rest belong to event bosses
+            name, side = spell[key(m["name"])], {"Physical": "atk", "Special": "spa"}.get(m["skill_damage_type"])
+            kinds[name] = m["type"].title()
+            if side and (m["base_power"] >= 75 or name in STRONG) and name not in WEAK:
+                strong[name] = side
+    return sorted(names.values()), kinds, strong
 
 
 def main(rom):
@@ -93,9 +135,9 @@ def main(rom):
             "atk": stat[i, 2], "spa": stat[i, 4], "stats": [stat[i, k] for k in range(1, 7)],
             "types": list(dict.fromkeys([TYPES[p[6]], TYPES[p[7]]])),
         })
-    kind = {int(r["id"]): int(r["type_id"]) for r in rows("moves.csv")}
-    ref = {"species": out, "move_types": {m: TYPES[kind[k] - 1 if kind[k] <= 17 else 0] for k, m in sorted(moves.items()) if k <= 559}, "moves": sorted({m for k, m in moves.items() if k <= 559}),
-           "abilities": sorted({a for k, a in abilities.items() if k <= 164})}
+    known, types, strong = as_in_game(out, {m for k, m in moves.items() if k <= 559}, {a for k, a in abilities.items() if k <= 164})
+    ref = {"species": out, "move_types": types, "strong": strong, "moves": sorted({m for k, m in moves.items() if k <= 559}),
+           "abilities": known}
     (ROOT / "data" / "reference.json").write_text(json.dumps(ref, ensure_ascii=False, separators=(",", ":")))
     print(len(out), "species")
     # The ROM and the community list are independent, so disagreements are worth seeing.

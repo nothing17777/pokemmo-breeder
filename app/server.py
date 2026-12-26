@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import overview, pictures, recording, screenshot
 from .planner import DEFAULTS, Planner, PlanError, pair_odds
 from .places import DB, PICTURES, ROOT
-from .reference import NATURES, POWER, STAT_NAMES, STATS, Reference, gift, raid, raider_natures, trained
+from .reference import NATURES, POWER, STAT_NAMES, STATS, Reference, gift, raid, raider_natures, support, trained
 from .store import Store
 
 REF = Reference()
@@ -117,7 +117,7 @@ class App(BaseHTTPRequestHandler):
             self.send({"error": "Something went wrong: %s" % e}, 500)
 
     def state(self):
-        return {"accounts": self.store.accounts(), "pokemon": [dict(p, raid=self.role(p), trained=trained(p), gift=gift(p)) for p in self.store.pokemon()],
+        return {"accounts": self.store.accounts(), "pokemon": [dict(p, raid=self.role(p), support=support(p), hits=REF.hits(p), trained=trained(p), gift=gift(p)) for p in self.store.pokemon()],
                 "prices": dict(DEFAULTS, **self.store.settings()), "reader": screenshot.READER}
 
     def chosen(self, b):

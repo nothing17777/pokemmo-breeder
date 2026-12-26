@@ -65,6 +65,17 @@ def raid(p, least=30):
     return None
 
 
+# What players bring to set up a raid, from two PokeMMO forum guides (topics 191251 and 191280).
+SETUP = {"Tailwind", "Haze", "Defog", "Reflect", "Light Screen", "Gravity", "Heal Block", "Fake Tears", "Screech", "Trick Room", "Skill Swap",
+         "Safeguard", "Wide Guard", "Wonder Room", "Mist", "Memento", "Soak", "Sweet Scent", "Scary Face", "Captivate"}
+
+
+def support(p):
+    """Can it set up a raid for the others? Prankster moves first, so it counts whatever it knows now.
+    Anything else needs two of the moves, and the level for the lowest raid."""
+    return p.get("ability") == "Prankster" or (p.get("level") or 0) >= 60 and len(SETUP & set(p["moves"])) >= 2
+
+
 def final_stats(s, level, nature, ivs, evs):
     """The six stats the game shows for a Pokemon."""
     up, down = NATURES[nature]
@@ -92,19 +103,11 @@ class Reference:
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
         self.species = {s["name"]: s for s in raw["species"]}
         self.by_id = {s["id"]: s for s in raw["species"]}
-        self.move_types = raw["move_types"]
+        self.move_types, self.strong = raw["move_types"], raw["strong"]
         self.moves, self.abilities = raw["moves"], raw["abilities"]
         self.lines = {}
         for s in raw["species"]:
             self.lines.setdefault(self.line(s["name"]), []).append(s)
-        seen = json.loads((ROOT / "data" / "game-abilities.json").read_text(encoding="utf-8"))
-        for name, extra in seen["also"].items():
-            s = self.species[name]
-            s["abilities"] = s["abilities"] + [a for a in extra if a not in s["abilities"]]
-        for name, hidden in seen["hidden"].items():
-            for s in self.lines[self.line(name)]:
-                s["hidden"] = hidden
-        self.abilities = sorted(set(self.abilities) | {a for e in seen["also"].values() for a in e} | set(seen["hidden"].values()))
 
     def line(self, name):
         """Id a species breeds as. An incense baby belongs to its parent's line."""
@@ -121,6 +124,20 @@ class Reference:
         """Base Attack or Sp. Attack, counting the abilities that double Attack."""
         double = stat == "atk" and {"Huge Power", "Pure Power"} & {*s["abilities"], s["hidden"]}
         return s[stat] * (2 if double else 1)
+
+    def hits(self, p):
+        """{type: move} for the strong moves it knows on the side it attacks from, whatever its own types."""
+        s, role, out = self.species.get(p["species"]), raid(p), {}
+        if not s:
+            return out
+        side = {"physical": ("atk",), "special": ("spa",)}.get(role)
+        if not side:
+            top = max(self.power(s, "atk"), self.power(s, "spa"))
+            side = [k for k in ("atk", "spa") if self.power(s, k) >= max(80, 0.9 * top)]
+        for m in p["moves"]:
+            if self.strong.get(m) in side:
+                out.setdefault(self.move_types[m], m)
+        return out
 
     def attackers(self, line, stat):
         """Fully evolved members that attack from this side ("atk" or "spa"), strongest first.
@@ -148,7 +165,7 @@ class Reference:
         return found
 
     def natural(self, line, upto=None):
-        """Moves the line learns by level or TM. `upto` limits it to one species' own path."""
+        """Moves the line learns by itself or can be taught. `upto` limits it to one species' own path."""
         members = self.lines[line]
         if upto:
             path, s = [], self.species[upto]
@@ -158,5 +175,9 @@ class Reference:
             members = path
         out = set()
         for s in members:
-            out |= set(s["level"]) | set(s["tm"])
+            out |= self.taught(s)
         return out
+
+    @staticmethod
+    def taught(s):
+        return {*s["level"], *s["tm"], *s["tutor"], *s["grow"], *s["before"]}

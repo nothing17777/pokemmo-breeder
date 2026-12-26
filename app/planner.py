@@ -167,7 +167,7 @@ class Planner:
                     for i, mv in enumerate(moves):
                         names = [s["name"] for s in ref.species.values()
                                  if s["breeds"] and g in s["groups"] and s["male"] not in (None, 0.0)
-                                 and (mv in s["level"] or mv in s["tm"])]
+                                 and mv in ref.taught(s)]
                         if names:
                             bit = 1 << (self.mv_shift + i)
                             kd = Kind(frozenset([g]), 1.0, bit, bit, "", True)
@@ -567,12 +567,12 @@ class Planner:
             if mv in natural:
                 lv = t["level"].get(mv)
                 later.append({"move": mv, "how": "level %d" % lv if lv and lv > 1 else
-                              "TM/HM" if mv in t["tm"] else "move relearner or an earlier stage"})
+                              "TM/HM" if mv in t["tm"] else "move tutor" if mv in t["tutor"] else "when it evolves" if mv in t["grow"] else "move relearner or an earlier stage"})
             elif mv in egg:
                 breed.append(mv)
             else:
-                raise PlanError("%s doesn't learn %s by level, TM or egg in the Gen 5 data "
-                                "(tutor moves aren't included)." % (species, mv))
+                raise PlanError("%s only knows %s if it came from an event, so it can't be bred or taught." % (species, mv) if mv in t["special"] else
+                                "%s can't learn %s in PokeMMO." % (species, mv))
         if ability and ability not in t["abilities"] and ability != t["hidden"]:
             raise PlanError("%s can't have the ability %s." % (species, ability))
         hidden = bool(ability) and ability == t["hidden"]
@@ -592,6 +592,9 @@ class Planner:
             for m in (x for x in moves if s["incense"] and x in s["egg"] and x not in base["egg"] and x not in natural):
                 notes.append("%s is an egg move of %s, not of %s. A parent probably has to hold %s in each breed that passes it, "
                              "which this plan doesn't account for." % (m, s["name"], base["name"], s["incense"]))
+        for m in breed:
+            if any(m in s["egg_item"] for s in ref.lines[line]):
+                notes.append("%s only passes on while a parent holds an item (a Light Ball in the original games), which this plan doesn't account for." % m)
         if line in SIBLING_MOTHER:
             notes.append("A mother %s can also hatch a %s, but which one you get is random, so this plan uses Ditto instead."
                          % (ref.by_id[SIBLING_MOTHER[line]]["name"], base["name"]))

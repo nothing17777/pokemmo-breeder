@@ -122,14 +122,12 @@ class Plans(unittest.TestCase):
     def test_egg_move_from_either_parent(self):
         for g in "MF":
             other = "F" if g == "M" else "M"
-            p = self.plan([mon(1, "Gible", g, moves=["Outrage"]), mon(2, "Gible", other)], "Garchomp",
-                          moves=["Outrage"]) if "Outrage" in REF.egg_moves(443) else None
-            if p:
-                self.assertFalse(p["buys"])
+            p = self.plan([mon(1, "Gible", g, moves=["Thrash"]), mon(2, "Gible", other, [31, 0, 0, 0, 0, 0])], "Garchomp", ["hp"], moves=["Thrash"])
+            self.assertEqual((p["breeds"], p["buys"], p["moves"]), (1, [], ["Thrash"]))
 
     def test_egg_move_relay(self):
-        mv = "Dragon Dance"          # Larvitar's egg move, from another line
-        p = self.plan([mon(1, "Tyranitar", "F"), mon(2, "Charizard", "M", moves=[mv])], "Tyranitar", moves=[mv])
+        mv = "Stomp"          # Larvitar's egg move, from another line
+        p = self.plan([mon(1, "Tyranitar", "F"), mon(2, "Rhydon", "M", moves=[mv])], "Tyranitar", moves=[mv])
         self.assertEqual((p["breeds"], p["buys"], p["moves"]), (1, [], [mv]))
 
     def test_level_and_tm_moves_do_not_need_breeding(self):
@@ -199,8 +197,15 @@ class Plans(unittest.TestCase):
         r = self.plan([dict(gift, stock=True), mon(2, "Garchomp", "M", (15, 31, 0, 0, 0, 0))], "Garchomp", ("hp", "atk"), minimum=15)
         self.assertNotIn(1, r["uses"])
 
-    def test_moves_only_an_incense_baby_learns(self):
-        self.assertIn("Full Incense", " ".join(self.plan([], "Snorlax", ("hp",), moves=["Zen Headbutt"])["notes"]))
+    def test_moves_as_they_are_in_pokemmo(self):
+        gible = [mon(1, "Gible", "F", [31] * 6)]
+        # An egg move in the original games, a TM or tutor move in PokeMMO, so nothing has to be bred for it.
+        r = self.plan(gible, "Garchomp", ("hp",), moves=["Outrage", "Aqua Tail"])
+        self.assertEqual((r["breeds"], {m["move"]: m["how"] for m in r["later"]}), (0, {"Outrage": "level 47", "Aqua Tail": "move tutor"}))
+        self.assertIn("Light Ball", " ".join(self.plan([], "Pikachu", ("hp",), moves=["Volt Tackle"])["notes"]))
+        for name, move, why in (("Pikachu", "Heart Stamp", "event"), ("Gible", "Surf", "can't learn")):
+            with self.assertRaisesRegex(PlanError, why):
+                self.plan([], name, ("hp",), moves=[move])
 
     def test_random_boxes(self):
         names = [n for n, s in REF.species.items() if s["breeds"]]

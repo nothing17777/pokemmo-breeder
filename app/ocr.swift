@@ -64,7 +64,13 @@ func read(_ image: CGImage, scale: CGFloat) -> [[String: Any]] {
     request.recognitionLevel = .accurate
     request.usesLanguageCorrection = false
     request.recognitionLanguages = ["en-US"]
-    try? VNImageRequestHandler(cgImage: ctx.makeImage()!, options: [:]).perform([request])
+    let picture = ctx.makeImage()!
+    do { try VNImageRequestHandler(cgImage: picture, options: [:]).perform([request]) } catch {
+        request.usesCPUOnly = true        // some Macs, virtual ones above all, can't use the graphics chip for this
+        do { try VNImageRequestHandler(cgImage: picture, options: [:]).perform([request]) } catch {
+            fail("macOS couldn't read the text in the picture: \(error.localizedDescription)")
+        }
+    }
     return (request.results ?? []).compactMap { o in
         guard let t = o.topCandidates(1).first else { return nil }
         let b = o.boundingBox
@@ -152,6 +158,7 @@ func frames(_ url: URL, every: Double = 0, _ body: (Frame, Double) -> Bool) {
             CVPixelBufferUnlockBaseAddress(pb, .readOnly)
         }
     }
+    if go && reader.status == .failed { fail("macOS stopped reading the video: \(reader.error?.localizedDescription ?? "unknown error")") }
     reader.cancelReading()
 }
 

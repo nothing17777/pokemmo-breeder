@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from app import server
-from app.reference import raid
+from app.reference import Reference, raid, support
 from app.store import Store
 
 
@@ -26,6 +26,20 @@ class Raid(unittest.TestCase):
         self.assertIsNone(raid(p("Adamant", [31, 29, 31, 31, 31, 31])))
         self.assertIsNone(raid(p("Adamant", [31, 31, 31, 31, 31, None])))
         self.assertIsNone(raid(p("Adamant", atk, "Ditto")))
+
+    def test_strong_moves_count_as_types(self):
+        ref, ivs = Reference(), [0, 31, 0, 31, 0, 31]
+        darm = p("Adamant", ivs, "Darmanitan", moves=["Superpower", "Flare Blitz", "Extrasensory", "Taunt"])
+        self.assertEqual(ref.hits(darm), {"Fighting": "Superpower", "Fire": "Flare Blitz"})
+        self.assertEqual(ref.hits(p("Modest", ivs, "Garchomp", moves=["Earthquake"])), {})        # physical move on a special raider
+        self.assertEqual(ref.hits(p("Jolly", ivs, "Cloyster", moves=["Icicle Spear", "Bite"])), {"Ice": "Icicle Spear"})
+
+    def test_raid_support(self):
+        self.assertTrue(support(p("Bold", [0] * 6, "Murkrow", ability="Prankster")))
+        self.assertFalse(support(p("Bold", [0] * 6, "Murkrow", ability="Insomnia", level=90)))
+        gothitelle = p("Bold", [0] * 6, "Gothitelle", ability="Frisk", moves=["Heal Block", "Fake Tears"])
+        self.assertTrue(support(dict(gothitelle, level=60)))
+        self.assertFalse(support(dict(gothitelle, level=59)))
 
     def test_any_raid_nature_picks_one_and_carries_it_through(self):
         with tempfile.TemporaryDirectory() as d:

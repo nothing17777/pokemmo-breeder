@@ -28,7 +28,6 @@ page = swap(page, "<body>\n", '<body>\n<p style="margin:0;padding:7px 20px;max-w
 with zipfile.ZipFile(out / "app.zip", "w", zipfile.ZIP_DEFLATED) as z:
     for f in sorted(Path("app").glob("*.py")):
         z.write(f, f.as_posix())
-    for f in ("data/reference.json", "data/game-abilities.json"):
-        z.write(f, f)
+    z.write("data/reference.json", "data/reference.json")
     z.write("site/demo/demo.py", "demo.py")
 PY

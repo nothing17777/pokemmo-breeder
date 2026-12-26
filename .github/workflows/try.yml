@@ -53,7 +53,9 @@ jobs:
       fail-fast: false
       matrix:
         video: [gamebar-1080p.mp4, small-window.mp4, big-4k.mp4, thirty-fps.mp4, blurry.mp4, washed-out.mp4, moved-window.mp4]
-    runs-on: macos-15
+        os: [macos-15]
+        include: [{ video: gamebar-1080p.mp4, os: macos-26 }]
+    runs-on: ${{ matrix.os }}
     steps:
       - *code
       - *python

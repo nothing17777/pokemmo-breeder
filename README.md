@@ -40,8 +40,7 @@ It never touches the game: no login, no mods, nothing automated. It reads your r
 
 - From the game client's own text: 3 IVs pass and 3 average, Power items, Everstone, egg moves from either parent, hidden ability needs the main parent, Alpha needs both parents.
 - From community guides: gender fees, 60% hidden ability chance, how the three passed IVs are picked.
-- From Gen 5 game data: which moves each Pokémon learns. PokeMMO may differ in places, and move tutors aren't included.
-- Abilities PokeMMO changed are listed in `data/game-abilities.json`, from what was seen in the game. Add to it when the import flags another.
+- From the client's own data export (Settings, Utilities, Dump Moddable Resources): moves each Pokémon learns by level, TM, tutor and egg, and abilities. Checked against 9,596 moves on 2,528 real Pokémon, with none missing. An update to the game can change them.
 
 The planner never returns a plan that breaks these rules, but it can occasionally miss a long one that exists.
 
