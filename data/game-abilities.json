@@ -1,0 +1,8 @@
+{
+  "_about": "Where PokeMMO's abilities differ from the Gen 5 data, as seen in the game itself (recording of 2026-12-25). Hidden ones apply to the whole evolution line.",
+  "also": {
+    "Gengar": ["Cursed Body"], "Weezing": ["Reactive Gas"], "Koffing": ["Reactive Gas"], "Feebas": ["Oblivious"],
+    "Pelipper": ["Drizzle"], "Torkoal": ["Drought"], "Vanilluxe": ["Snow Warning"], "Gallade": ["Sharpness"], "Roggenrola": ["Weak Armor"], "Gothita": ["Competitive"], "Wigglytuff": ["Competitive"], "Igglybuff": ["Competitive"], "Vanillite": ["Snow Cloak"]
+  },
+  "hidden": {"Minun": "Volt Absorb", "Plusle": "Lightning Rod", "Chandelure": "Infiltrator", "Dusknoir": "Frisk", "Scolipede": "Speed Boost", "Empoleon": "Competitive"}
+}

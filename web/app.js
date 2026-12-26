@@ -1,0 +1,408 @@
+"use strict";
+const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const SHORT = ["HP", "Atk", "Def", "SpA", "SpD", "Spe"];
+const money = n => "$" + Math.round(n).toLocaleString("en-US");
+const plural = (n, w, many) => `${n} ${n === 1 ? w : many || w + "s"}`;
+let ref, state, species = {}, colours = {}, tab;
+const saved = JSON.parse(localStorage.getItem("breeder") || "{}");
+const remember = o => localStorage.setItem("breeder", JSON.stringify(Object.assign(saved, o)));
+const goal = Object.assign({ species: "", ivs: {}, nature: "", ability: "", moves: [], gender: "", accounts: [], use_alpha: false, use_raid: false, alpha: false }, saved.goal);
+const pair = { a: null, b: null, item_a: "", item_b: "", min: 31, want: [] };
+let lastPlan = null, sweepMin = 31, sweepSort = saved.sort || "cost", sweepRole = { atk: "Jolly", spa: "Timid" }[saved.role] ?? (saved.role || "");
+if (/^five-/.test(goal.nature)) goal.nature = goal.nature === "five-atk" ? "Jolly" : "Timid";
+
+async function api(path, body) {
+  const raw = body instanceof Blob;
+  const send = () => fetch("/api/" + path, body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": raw ? "application/octet-stream" : "application/json" }, body: raw ? body : JSON.stringify(body)
+  });
+  // Looking things up is safe to repeat if the connection drops, e.g. when the Mac wakes up. Saving isn't.
+  const again = body === undefined || ["sweep", "plan", "pair"].includes(path);
+  const r = await send().catch(e => { if (!again) throw e; return new Promise(ok => setTimeout(ok, 1500)).then(send); }).catch(() => { throw new Error("The app isn't running. Close this window and open it again."); });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || "Something went wrong.");
+  return d;
+}
+function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 2600); }
+
+const account = id => state.accounts.find(a => a.id === id)?.name || "";
+const MARK = `<svg class="alpha-mark" role="img" aria-label="Alpha"><use href="#alpha-mark"/></svg>`;
+const GEM = `<svg class="gem-mark" role="img" aria-label="Hidden Ability"><title>Hidden Ability</title><use href="#gem-mark"/></svg>`;
+const STAR = `<span class="star" role="img" aria-label="Shiny">★</span>`;
+const sex = g => g === "M" ? `<span class="sex-M" aria-label="male">♂</span>` : g === "F" ? `<span class="sex-F" aria-label="female">♀</span>` : "";
+const options = (list, value, blank) => (blank !== undefined ? `<option value="">${esc(blank)}</option>` : "") +
+  list.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(value ?? "") ? "selected" : ""}>${esc(t)}</option>`; }).join("");
+const natureLabel = n => { const [u, d] = ref.natures[n]; return u ? `${n} (+${SHORT[ref.stats.indexOf(u)]} −${SHORT[ref.stats.indexOf(d)]})` : n; };
+const natureOptions = v => options([["raid-atk", "Physical raider: Adamant, Lonely or Naughty"], ["raid-spa", "Special raider: Modest, Mild or Rash"], ...Object.keys(ref.natures).sort().map(n => [n, natureLabel(n)])], v, "Any");
+function strip(ivs, hit, labels) {
+  return `<span class="ivs">${ivs.map((v, i) => {
+    const t = Array.isArray(v) ? (v[0] === v[1] ? v[0] : `${v[0]}–${v[1]}`) : v ?? "?";
+    return `<span class="${hit(v, i) ? "hit" : ""}">${labels ? `<small>${SHORT[i]}</small>` : ""}${t}</span>`; }).join("")}</span>`;
+}
+const is31 = v => v === 31;
+/* Pictures: made from the player's own game file by app/pictures.py. Without them the app still works, just plainer. */
+const known = n => species[n] || species[String(n ?? "").replace(/^baby of /, "").split(" that knows")[0].split(" / ")[0]];
+const tint = n => { const c = colours[known(n)?.id]; return c ? `--h:${c[0]};--s:${Math.max(12, Math.min(75, c[1]))}` : ""; };
+const face = (n, size = "", shiny) => known(n) ? `<img class="face ${size}" src="pokemon/${known(n).id}${shiny ? "-shiny" : ""}.png" alt="" loading="lazy">` : `<img class="face none ${size}" src="icon.svg" alt="">`;
+document.addEventListener("error", e => { if (e.target.matches?.("img.face")) e.target.style.visibility = "hidden"; }, true);
+const guarded = p => p.keep || p.gift || p.shiny || p.alpha || p.raid || (p.trained && !p.stock);
+const material = p => !guarded(p) && (species[p.species]?.breeds || species[p.species]?.target);
+const tags = p => [p.shiny && ["gold", STAR + " Shiny"], p.alpha && ["alpha", MARK + "Alpha"], p.raid && ["item", `Raid, ${p.raid}`], p.trained && ["", "EV trained"], p.gift && ["", "Starter or gift"], p.keep && ["", "Keep"], p.stock && ["", "OK to breed away"]].filter(Boolean).map(([c, x]) => `<span class="chip ${c}">${x}</span>`).join("");
+/* One picture picker for the whole app. items: { key, name, sub, find } */
+function choose(title, items, done, note = "") {
+  open_(`<div class="stack"><div class="row between"><h2>${esc(title)}</h2><button class="btn" data-close>Close</button></div><input id="find" type="search" placeholder="Type a name" aria-label="Search" style="width:100%" autocomplete="off">${note ? `<p class="small muted">${esc(note)}</p>` : ""}<div class="found"><div class="tiles" id="found"></div><p class="muted small" id="more" style="margin-top:10px"></p></div></div>`, true);
+  const draw = () => { const q = $("#find").value.trim().toLowerCase(), hit = items.filter(i => (i.name + " " + (i.find || "")).toLowerCase().includes(q)).sort((a, b) => b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q));
+    $("#found").innerHTML = hit.slice(0, 120).map(i => `<button class="tile tint" style="${tint(i.name)}" data-k="${esc(i.key)}">${face(i.name)}<b>${esc(i.name)}</b><small>${i.sub || ""}</small></button>`).join("");
+    $("#more").textContent = !hit.length ? "Nothing matches that." : hit.length > 120 ? `${hit.length - 120} more. Keep typing to narrow it down.` : "";
+    $$("[data-k]", dlg).forEach(b => b.onclick = () => { dlg.close(); done(b.dataset.k); }); };
+  $("#find").oninput = draw; $("#find").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("[data-k]", dlg)?.click(); } }; draw(); $("#find").focus();
+}
+
+/* ------------------------------------------------------------------ plan */
+function accountPicker(sel, id) {
+  if (state.accounts.length < 2) return "";
+  return `<fieldset><legend>Use Pokémon from</legend><div class="chips" id="${id}">${state.accounts.map(a =>
+    `<button type="button" class="pick" data-id="${a.id}" aria-pressed="${!sel.length || sel.includes(a.id)}">${esc(a.name)}</button>`).join("")}</div></fieldset>`;
+}
+function bindPicker(id, get, set) {
+  $$(`#${id} .pick`).forEach(b => b.onclick = () => {
+    const all = state.accounts.map(a => a.id), cur = new Set(get().length ? get() : all), n = +b.dataset.id;
+    cur.has(n) ? cur.delete(n) : cur.add(n);
+    if (!cur.size) return toast("Keep at least one account selected.");
+    set(cur.size === all.length ? [] : [...cur]);
+    $$(`#${id} .pick`).forEach(x => x.setAttribute("aria-pressed", cur.has(+x.dataset.id)));
+  });
+}
+const PRESETS = [["Physical raider", "30 or 31 in Atk and Speed<br>Adamant, Lonely or Naughty", { atk: 30, spe: 30 }, "raid-atk"], ["Special raider", "30 or 31 in SpA and Speed<br>Modest, Mild or Rash", { spa: 30, spe: 30 }, "raid-spa"],
+  ...[["Jolly", "atk"], ["Adamant", "atk"], ["Timid", "spa"], ["Modest", "spa"]].map(([n, hit]) => [`${n} 5×31`, `31 in all but ${hit === "atk" ? "SpA" : "Atk"}`, { hp: 31, def: 31, spd: 31, spe: 31, [hit]: 31 }, n])];
+const isPreset = ([, , ivs, n]) => n === goal.nature && ref.stats.every(s => (goal.ivs[s] || 0) === (ivs[s] || 0));
+const aimed = () => Object.keys(goal.ivs).length || goal.nature || goal.ability || goal.moves.length;
+let moreOpen = false;
+function pickTarget() {
+  const own = {}; state.pokemon.forEach(p => { const l = species[p.species]?.line; own[l] = (own[l] || 0) + 1; });
+  choose("Choose a Pokémon", ref.species.filter(s => s.target).map(s => ({ key: s.name, name: s.name, sub: own[s.line] ? `${own[s.line]} in family` : "none yet", n: own[s.line] || 0 })).sort((a, b) => b.n - a.n), setTarget, "The families you own most of come first.");
+}
+function setTarget(v) { if (v !== goal.species) Object.assign(goal, { species: v, ability: "", moves: [], gender: "" }); lastPlan = null; keep(); go("plan"); scrollTo(0, 0); }
+function startView() {
+  const lines = {}; state.pokemon.forEach(p => { const s = species[p.species]; if (s?.target) (lines[s.line] ||= []).push(p.species); });
+  const top = Object.values(lines).sort((a, b) => b.length - a.length).slice(0, 18).map(l => { const c = {}; l.forEach(n => c[n] = (c[n] || 0) + 1); return [Object.keys(c).sort((a, b) => c[b] - c[a])[0], l.length]; });
+  const team = state.pokemon.filter(p => p.raid).sort((a, b) => b.level - a.level).map(p => p.species).filter((n, i, a) => a.indexOf(n) === i).slice(0, 4);
+  $("#main").innerHTML = `<section class="hero start"><div><h2>${state.pokemon.length ? "What do you want to breed?" : "Add your Pokémon first"}</h2><p>${state.pokemon.length ? `Pick a Pokémon and see every step, using the ${state.pokemon.length.toLocaleString("en-US")} you already own.` : state.reader ? "Record your PC box once, drop the video in, and every plan uses what you really have." : "Add the ones you want to breed with, and every plan uses what you really have."}</p><button class="btn" id="start">${state.pokemon.length ? "Choose a Pokémon" : "Add Pokémon"}</button></div><div class="art team">${team.map(n => face(n)).join("")}</div></section>
+   ${top.length ? `<h3>Families you own the most of</h3><div class="tiles">${top.map(([n, c]) => `<button class="tile tint" style="${tint(n)}" data-t="${esc(n)}">${face(n)}<b>${esc(n)}</b><small>${c} in family</small></button>`).join("")}</div>` : ""}`;
+  $("#start").onclick = () => state.pokemon.length ? pickTarget() : go("box");
+  $$("[data-t]").forEach(b => b.onclick = () => setTarget(b.dataset.t));
+}
+function planView() {
+  const s = species[goal.species];
+  goal.accounts = goal.accounts.filter(id => state.accounts.some(a => a.id === id));
+  if (!s) return startView();
+  const mine = state.pokemon.filter(p => species[p.species]?.line === s.line && (p.alpha || !goal.alpha)), free = mine.filter(p => goal.alpha ? !p.keep && !p.gift && !p.shiny && !(p.raid || p.trained && !p.stock) : material(p)).length;
+  $("#main").innerHTML = `<section class="hero tint" style="${tint(s.name)}"><div><h2>${goal.alpha ? MARK + " Alpha " : ""}${esc(s.name)}</h2><p>${mine.length ? `You own ${mine.length}${goal.alpha ? " Alphas" : ""} in this family. ${free ? `${free} can be used for breeding.` : "All of them are protected."}` : goal.alpha ? "You don't own an Alpha of this family yet." : "You don't own any of this family yet."}</p><button class="btn" id="change">Choose another Pokémon</button>
+     <div class="presets">${PRESETS.map((p, i) => `<button class="preset" data-p="${i}" aria-pressed="${isPreset(p)}">${p[0]}<small>${p[1]}</small></button>`).join("")}<button class="preset" id="g-make" aria-pressed="${!!goal.alpha}">${MARK} Alpha<small>Uses only Alphas as parents</small></button></div></div><div class="art">${face(s.name)}</div></section>
+  <div class="split"><form id="goal"><details class="tune" ${innerWidth > 860 ? "open" : ""}><summary>Fine-tune your goal</summary><div class="stack" style="margin-top:14px">
+    <fieldset><legend>Lowest IVs you'd accept</legend><div class="six">${ref.stats.map((k, i) => `<label>${SHORT[i]}<input data-iv="${k}" inputmode="numeric" maxlength="2" placeholder="any" value="${goal.ivs[k] ?? ""}"></label>`).join("")}</div></fieldset>
+    <label>Nature<select id="g-nature">${natureOptions(goal.nature)}</select></label>
+    <fieldset><legend>Moves</legend>${goal.moves.length ? `<div class="chips" style="margin-bottom:7px">${goal.moves.map(m => `<button type="button" class="pick" aria-pressed="true" data-drop="${esc(m)}" aria-label="Remove ${esc(m)}">${esc(m)} ×</button>`).join("")}</div>` : ""}
+      ${goal.moves.length < 4 ? `<select id="g-move" aria-label="Add a move" style="width:100%"><option value="">Add a move…</option><optgroup label="Egg moves (need breeding)">${options(s.egg.filter(m => !s.natural.includes(m) && !goal.moves.includes(m)))}</optgroup><optgroup label="Learned by level or TM">${options(s.natural.filter(m => !goal.moves.includes(m)))}</optgroup></select>` : ""}</fieldset>
+    ${ref.raid[goal.nature] ? `<p class="small muted">Uses whichever of these is cheapest: ${ref.raid[goal.nature].join(", ")}.</p>` : ""}
+    <label>Ability<select id="g-ability">${options([...s.abilities, ...(s.hidden ? [[s.hidden, s.hidden + " (hidden)"]] : [])], goal.ability, "Any")}</select></label>
+    <details id="more-o" ${moreOpen ? "open" : ""}><summary>More options</summary><div class="stack" style="margin-top:12px">
+    ${s.male !== null && s.male > 0 && s.male < 1 ? `<label>Gender<select id="g-gender">${options([["F", "Female"], ["M", "Male"]], goal.gender, "Any")}</select></label>` : ""}
+    ${accountPicker(goal.accounts, "g-acc")}
+    <div><label class="check"><input type="checkbox" id="g-raid" ${goal.use_raid ? "checked" : ""}>Allow using up my raid and EV-trained Pokémon</label>
+    ${goal.alpha ? "" : `<label class="check"><input type="checkbox" id="g-alpha" ${goal.use_alpha ? "checked" : ""}>Allow using up my Alphas</label>`}</div>
+    <fieldset><legend>What you pay for items</legend><div class="grid2"><label>Power item<input id="p-power" inputmode="numeric" value="${state.prices.power_item}"></label><label>Everstone<input id="p-ever" inputmode="numeric" value="${state.prices.everstone}"></label></div></fieldset></div></details>
+    <button type="button" class="btn link" id="clear" style="padding-left:0">Clear goal</button></div></details>
+  </form><section id="answer" aria-live="polite"></section></div>`;
+  const f = $("#goal"), changed = () => { keep(); lastPlan = null; $$("[data-p]").forEach((b, i) => b.setAttribute("aria-pressed", isPreset(PRESETS[i]))); clearTimeout(changed.t); changed.t = setTimeout(runPlan, 450); };
+  $("#change").onclick = pickTarget; f.onsubmit = e => { e.preventDefault(); runPlan(); };
+  $("#more-o").ontoggle = e => { moreOpen = e.target.open; };
+  $$("[data-p]").forEach(b => b.onclick = () => { const [, , ivs, nature] = PRESETS[+b.dataset.p]; goal.ivs = { ...ivs }; goal.nature = nature; keep(); lastPlan = null; planView(); });
+  $("#g-make").onclick = () => { goal.alpha = !goal.alpha; keep(); lastPlan = null; planView(); };
+  $("#clear").onclick = () => { Object.assign(goal, { ivs: {}, nature: "", ability: "", moves: [], gender: "" }); keep(); lastPlan = null; planView(); };
+  $$("[data-iv]", f).forEach(i => i.oninput = () => { const v = parseInt(i.value); v >= 1 && v <= 31 ? goal.ivs[i.dataset.iv] = v : delete goal.ivs[i.dataset.iv]; changed(); });
+  $("#g-nature").onchange = e => { goal.nature = e.target.value; changed(); };
+  $("#g-ability").onchange = e => { goal.ability = e.target.value; changed(); };
+  $$("[data-drop]").forEach(b => b.onclick = () => { goal.moves = goal.moves.filter(m => m !== b.dataset.drop); keep(); lastPlan = null; planView(); });
+  if ($("#g-move")) $("#g-move").onchange = e => { if (e.target.value) { goal.moves.push(e.target.value); keep(); lastPlan = null; planView(); } };
+  if ($("#g-gender")) $("#g-gender").onchange = e => { goal.gender = e.target.value; changed(); };
+  bindPicker("g-acc", () => goal.accounts, v => { goal.accounts = v; changed(); });
+  $("#g-raid").onchange = e => { goal.use_raid = e.target.checked; changed(); };
+  if ($("#g-alpha")) $("#g-alpha").onchange = e => { goal.use_alpha = e.target.checked; changed(); };
+  for (const [id, k] of [["#p-power", "power_item"], ["#p-ever", "everstone"]]) $(id).onchange = async e => { try { state = await api("settings", { [k]: parseInt(e.target.value.replace(/\D/g, "")) || 0 }); changed(); } catch (x) { toast(x.message); } };
+  lastPlan ? showPlan(lastPlan) : runPlan();
+}
+const keep = () => remember({ goal });
+function findName(v) { const k = v.trim().toLowerCase(); return Object.keys(species).find(n => n.toLowerCase() === k) || ""; }
+let planTurn = 0;
+async function runPlan() {
+  const box = $("#answer"), turn = ++planTurn; if (!box) return;
+  if (!aimed()) { box.innerHTML = `<h3>Pick a goal above</h3><p class="muted">Press one of the buttons for a ready-made goal, or set your own on the left. The plan appears here by itself.</p>`; return; }
+  box.innerHTML = `<p class="muted">Working out the best plan…</p>`;
+  const current = () => turn === planTurn && tab === "plan" && $("#answer");
+  try { const p = await api("plan", goal); if (current()) { lastPlan = p; showPlan(p); } }
+  catch (e) { if (current()) { lastPlan = null; $("#answer").innerHTML = `<p class="error">${esc(e.message)}</p>`; } }
+}
+function hitFor(node) { return (v, i) => { const lo = Array.isArray(v) ? v[0] : v, m = goal.ivs[ref.stats[i]]; return m && lo >= m; }; }
+function monCard(n, item) {
+  const where = n.how === "own" ? `Yours, on ${esc(account(n.account_id))}` : n.how === "buy" ? `<b style="color:var(--bad)">You need to get this</b>` : `Baby from step ${n.step}`;
+  const traits = [n.nature && `<span class="chip">${esc(n.nature)}</span>`, n.hidden && `<span class="chip">${GEM} Hidden Ability</span>`, ...n.moves.map(m => `<span class="chip">${esc(m)}</span>`), item && `<span class="chip item">Holds ${esc(item)}</span>`].filter(Boolean).join("");
+  return `<div class="mon ${n.how}"><div class="who">${face(n.species)}<div><div class="title">${(n.how === "own" ? state.pokemon.find(p => p.id === n.id)?.alpha : goal.alpha) ? MARK + " " : ""}${esc(n.species)} ${/[♂♀]$/.test(n.species) ? "" : sex(n.gender)}</div><div class="small muted">${where}</div></div></div>
+    <div>${strip(n.range, hitFor(n), true)}</div>${traits ? `<div class="chips">${traits}</div>` : ""}
+    ${n.evolve ? `<div class="small">Evolve it first, babies can't breed.${n.grow ? ` ${esc(n.grow)}.` : ""}</div>` : ""}${n.teach.length ? `<div class="small">Make sure it knows ${esc(n.teach.join(", "))} first.</div>` : ""}</div>`;
+}
+function stepsOf(tree) { const out = []; (function walk(n) { if (n.how !== "breed") return; walk(n.main); walk(n.partner); out.push(n); })(tree); return out.sort((a, b) => a.step - b.step); }
+function planBody(p) {
+  const steps = stepsOf(p.tree);
+  if (!steps.length && p.tree.how === "own") return monCard(p.tree);
+  return (p.trades.length ? `<div class="panel"><h3>First, bring these to ${esc(account(p.home))}</h3>${[[true, "Through the shared Account Box, no trade needed"], [false, "By trading"]].map(([box, t]) => { const l = p.trades.filter(x => !!x.box === box); return l.length ? `<p class="small" style="margin:8px 0 6px"><b>${t}</b></p><div class="chips">${l.map(x => `<span class="chip">${esc(x.species)} from ${esc(account(x.from))}</span>`).join("")}</div>` : ""; }).join("")}</div>` : "") +
+    `<ol class="steps" style="margin-top:26px">${steps.map((n, i) => { const last = i === steps.length - 1, ready = n.main.how === "own" && n.partner.how === "own";
+      return `<li class="step"><h3>${steps.length === 1 ? "Breed these two" : `Step ${n.step} of ${steps.length}`}</h3><div class="pairing">${monCard(n.main, n.items[0])}<i>+</i>${monCard(n.partner, n.items[1])}</div>
+      <div class="result tint" style="${tint(n.species)}">${face(n.species, "s")}<span>${last ? "Your new" : "Gives a"} <b>${esc(n.species)}</b> ${sex(n.gender)}</span>${strip(n.range, hitFor(n), true)}
+      ${n.nature ? `<span class="chip">${esc(n.nature)}</span>` : ""}${n.moves.map(m => `<span class="chip">${esc(m)}</span>`).join("")}${n.hidden ? `<span class="chip item">${GEM} Hidden Ability, about 60%</span>` : ""}
+      ${n.fee ? `<span class="small">Pay ${money(n.fee)} for ${n.gender === "F" ? "a female" : "a male"}</span>` : ""}
+      ${ready ? `<button class="btn" data-bred="${n.step}">I bred this</button>` : ""}</div></li>`; }).join("")}</ol>`;
+}
+function showPlan(p) {
+  const box = $("#answer"), own = p.tree.how === "own", need = p.buys.length;
+  const price = k => k === "Everstone" ? state.prices.everstone : state.prices.power_item;
+  const head = own ? "You already have one" : need ? `Not yet. You're missing ${need} Pokémon.` : "You can breed this now";
+  const cost = own ? "This Pokémon already meets everything you asked for." : `${plural(p.breeds, "breed")}, about ${money(p.cost)} in items and gender fees${p.items.Everstone && !state.prices.everstone ? ", plus Everstones" : ""}.${p.uses.length ? ` Uses up ${p.uses.length} of your Pokémon.` : ""}`;
+  const buy = {}; p.buys.forEach(b => { const t = `${b.species}${b.gender === "M" ? " ♂" : b.gender === "F" ? " ♀" : ""}${b.stats.length ? " with " + b.stats.map(s => `${goal.ivs[s] < 31 ? goal.ivs[s] + "+" : 31} ${ref.stat_names[s]}`).join(", ") : ""}${b.nature ? `, ${b.nature} nature` : ""}${b.moves.length && !/knows/.test(b.species) ? `, knowing ${b.moves.join(" and ")}` : ""}${b.hidden ? ", with its hidden ability" : ""}`; buy[t] = (buy[t] || 0) + 1; });
+  const skipped = Object.entries(p.skipped).map(([k, n]) => `${n} ${k}`).join(", ");
+  const mine = p.already && state.pokemon.find(x => x.id === p.already.id);
+  const needs = [...Object.entries(buy).map(([x, n]) => `<li class="get"><span class="q">${n} ×</span>${face(p.buys.find(b => x.startsWith(b.species)).species, "s")}<span><b>${goal.alpha ? MARK + " Alpha " : ""}${esc(x)}</b><br><span class="muted small">Buy, catch or trade for ${n === 1 ? "it" : "them"}</span></span></li>`),
+    ...Object.entries(p.items).map(([k, n]) => `<li><span class="q">${n} ×</span><span>${esc(k)} ${price(k) ? `<span class="muted small">${money(n * price(k))}</span>` : ""}${k === "Everstone" ? ` <button class="btn link" data-price>Change price</button>` : ""}</span></li>`),
+    ...(p.fees ? [`<li><span class="q">$</span><span>Gender fees <span class="muted small">${money(p.fees)}</span></span></li>`] : [])];
+  box.innerHTML = `<div class="stack">${mine ? `<div class="banner have tint" style="${tint(mine.species)}">${face(mine.species, "l", mine.shiny)}<div><h2>You already have one</h2><div>${esc(mine.species)} ${sex(mine.gender)}, ${esc(mine.nature)}, on ${esc(account(mine.account_id))}. It's kept out of breeding (${esc(p.already.why)}).</div><div style="margin-top:8px">${strip(mine.ivs, is31, true)}</div></div></div>` : ""}<div class="banner ${need ? "need" : ""}"><h2>${mine ? "To breed another: " + head[0].toLowerCase() + head.slice(1) : head}</h2><div>${cost}</div>${p.gap === 0 ? `<div><b>No cheaper plan exists with what you own.</b></div>` : p.gap ? `<div>At most ${p.gap}% above the cheapest plan possible.</div>` : ""}${p.ha_odds ? `<div class="small" style="margin-top:4px">Chance the hidden ability survives every step: about ${Math.round(p.ha_odds * 100)}%</div>` : ""}</div>
+    ${needs.length ? `<div class="panel"><h3>What you need</h3>${need ? "" : `<p class="small muted">You own every Pokémon for this. You only need:</p>`}<ul class="needs">${needs.join("")}</ul></div>` : ""}
+    ${p.later.length ? `<div class="panel"><h3>Teach after hatching</h3><div class="chips">${p.later.map(l => `<span class="chip">${esc(l.move)} · ${esc(l.how)}</span>`).join("")}</div></div>` : ""}
+    ${p.notes.map(n => `<p class="small">${esc(n)}</p>`).join("")}
+    ${planBody(p)}
+    ${p.partial ? `<details class="panel"><summary><b>Closest you can get with only what you own</b>: ${esc([p.partial.stats.map(s => SHORT[ref.stats.indexOf(s)]).join(", "), p.partial.nature, ...p.partial.moves, p.partial.hidden && "Hidden Ability"].filter(Boolean).join(" · "))} (${p.partial.breeds ? plural(p.partial.breeds, "breed") : "already yours"})</summary><div class="stack" style="margin-top:12px" id="partial">${planBody(p.partial)}</div></details>` : ""}
+    <p class="small muted">Ranges show the lowest and highest IV the baby can have. Gold meets your goal every time.${skipped ? ` Left out: ${esc(skipped)}.` : ""}</p></div>`;
+  $$("[data-price]", box).forEach(b => b.onclick = () => { open_(`<form class="stack"><h2>What do you pay for an Everstone?</h2><p>They're used up when you breed. $5,000 is a rough market price, so enter what you really pay.</p><label>Price of one<input id="ev" inputmode="numeric" value="${state.prices.everstone}"></label><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn go">Save and plan again</button></div></form>`);
+    $("form", dlg).onsubmit = async e => { e.preventDefault(); try { state = await api("settings", { everstone: parseInt($("#ev").value.replace(/\D/g, "")) || 0 }); dlg.close(); lastPlan = null; planView(); } catch (x) { toast(x.message); } }; });
+  $$("[data-bred]", box).forEach(b => b.onclick = () => bred(b.closest("#partial") ? p.partial : p, +b.dataset.bred));
+}
+function bred(p, step) {
+  const n = stepsOf(p.tree).find(s => s.step === step);
+  const base = n.species, s = species[base];
+  form({ species: base, gender: n.gender === "A" ? null : n.gender, nature: n.nature, moves: n.moves.slice(0, 4), hidden: false, level: 1, alpha: goal.alpha, stock: step < p.breeds,
+    ivs: n.range.map(([a, b]) => a === b ? a : null), account_id: p.home, ability: s && s.abilities.length === 1 && !n.hidden ? s.abilities[0] : null }, {
+    title: `Save your new ${base}`, intro: `Enter what actually hatched. ${n.main.species} and ${n.partner.species} will be removed from your list, because the daycare keeps them.`,
+    consumes: [n.main.id, n.partner.id], done: () => { lastPlan = null; planView(); } });
+}
+
+/* ----------------------------------------------------------------- sweep */
+let sweepTurn = 0;
+const ROLES = [["", "Everything", "Any nature"], ["Jolly", "Physical, Jolly", "31 in all but SpA"], ["Adamant", "Physical, Adamant", "31 in all but SpA"],
+  ["Timid", "Special, Timid", "31 in all but Atk"], ["Modest", "Special, Modest", "31 in all but Atk"],
+  ["raid-atk", "Physical raiders", "30 or 31 in Atk and Speed<br>Adamant, Lonely or Naughty"], ["raid-spa", "Special raiders", "30 or 31 in SpA and Speed<br>Modest, Mild or Rash"]];
+async function sweepView() {
+  const here = tab, alpha = here === "alpha", turn = ++sweepTurn, role = sweepRole, isRaid = role.startsWith("raid"), least = isRaid ? 30 : sweepMin;
+  $("#main").innerHTML = `<div class="row between" style="margin-bottom:18px;align-items:end"><div><h2>${alpha ? MARK + " What Alphas can I breed?" : "What can I breed?"}</h2><p class="muted" style="margin:0">${alpha ? "Both parents have to be Alphas, so these use up only Alphas. " : ""}${isRaid ? `Raid Pokémon you can make from what you own. Each card is the cheapest way found.` : role ? "The best attackers you can make from what you own. Speed and the attack they use are always included. Each card is the cheapest way found." : "The most 31s each family can reach with Pokémon you own, the cheapest way found."} Press one to see how.</p></div>
+    <div class="row">${isRaid ? "" : `<label>Lowest IV you'd accept<select id="s-min">${options([[31, "31 only"], [30, "30 or 31"], [28, "28 to 31"], [25, "25 to 31"]], sweepMin)}</select></label>`}<label>Show first<select id="s-sort">${options([["cost", "Cheapest"], ["power", "Strongest attackers"], ["steps", "Fewest breeds"]], sweepSort)}</select></label></div></div>
+    <div class="stack"><div class="presets roles" role="group" aria-label="What to show">${ROLES.map(([v, name, what]) => `<button class="preset" data-role="${v}" aria-pressed="${v === role}">${name}<small>${sweepMin < 31 ? what.replace(/^31 in/, sweepMin + "+ in") : what}</small></button>`).join("")}</div>${accountPicker(goal.accounts, "s-acc")}<input id="s-q" type="search" placeholder="Find a Pokémon" aria-label="Find a Pokémon" style="width:min(320px,100%)"><div id="rows"><p class="muted">Comparing thousands of combinations. This takes about 10 seconds the first time.</p></div></div>`;
+  $$("[data-role]").forEach(b => b.onclick = () => { sweepRole = b.dataset.role; remember({ role: sweepRole }); sweepView(); $(`[data-role="${sweepRole}"]`).focus(); });
+  if (!isRaid) $("#s-min").onchange = e => { sweepMin = +e.target.value; sweepView(); };
+  bindPicker("s-acc", () => goal.accounts, v => { goal.accounts = v; keep(); sweepView(); });
+  try {
+    const { rows, replaced } = await api("sweep", { alpha, role, minimum: sweepMin, accounts: goal.accounts, use_alpha: goal.use_alpha, use_raid: goal.use_raid });
+    if (tab !== here || turn !== sweepTurn) return;
+    // Another window asked for something else and took over: let that finish, then ask again.
+    if (replaced) { setTimeout(() => { if (tab === here && turn === sweepTurn) sweepView(); }, 11000); return; }
+    const list = rows.filter(r => r.count);
+    const card = r => `<button class="card" data-i="${list.indexOf(r)}"><span class="top tint" style="${tint(r.final)}"><span><span class="title">${alpha ? MARK + " Alpha " : ""}${esc(r.final)}</span>${r.final !== r.line ? `<br><span class="small">from ${esc(r.line)}${r.also?.length ? `, also ${esc(r.also.join(", "))}` : ""}</span>` : ""}</span>${face(r.final)}</span>
+      <span class="body"><span><b class="big">${isRaid ? "Raid ready" : `${r.count}×${least}${least < 31 ? "+" : ""}`}</b> for ${money(r.cost)}, ${plural(r.steps, "breed")}${r.nature ? ` <span class="chip">${esc(r.nature)}</span>` : ""}</span>${strip(ref.stats.map(s => r.stats.includes(s) ? (least < 31 ? least + "+" : least) : "any"), v => v !== "any", true)}<span class="small muted">${isRaid ? (r.ready ? `You already own ${r.ready}` : r.fast ? `You own ${r.fast} with a Speed nature` : "You don't own one yet") : `Best you own now: ${r.have} of ${role ? 5 : 6}`}</span></span></button>`;
+    const orders = { cost: r => [-r.count, r.cost, r.steps, -r.power], power: r => [-r.power, r.cost], steps: r => [-r.count, r.steps, r.cost] };
+    const sort = () => { const key = orders[sweepSort] || orders.cost; list.sort((a, b) => { const x = key(a), y = key(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return a.line.localeCompare(b.line); }); };
+    const draw = () => { const q = $("#s-q").value.trim().toLowerCase(), fit = list.filter(r => [r.line, r.final, ...(r.also || [])].join(" ").toLowerCase().includes(q)), up = fit.filter(r => r.count > r.have), same = fit.filter(r => r.count <= r.have);
+      $("#rows").innerHTML = !list.length ? `<h3>Nothing to breed yet</h3><p class="muted">Add more ${alpha ? "Alphas" : "Pokémon"}, or accept slightly lower IVs above.</p>` : !fit.length ? `<p class="muted">No family matches that.</p>` : `<div class="cards">${up.map(card).join("")}</div>${same.length ? `<details style="margin-top:20px" ${up.length ? "" : "open"}><summary>${plural(same.length, "family", "families")} ${isRaid ? "where you already own a raider" : "where you already own one as good"}</summary><div class="cards" style="margin-top:12px">${same.map(card).join("")}</div></details>` : ""}`;
+      $$("[data-i]").forEach(b => b.onclick = () => { const r = list[+b.dataset.i]; Object.assign(goal, { alpha, species: role ? r.final : r.line, ivs: Object.fromEntries(r.stats.map(s => [s, least])), nature: role, ability: "", moves: [], gender: "" }); keep(); lastPlan = null; go("plan"); scrollTo(0, 0); }); };
+    $("#s-q").oninput = draw; $("#s-sort").onchange = e => { sweepSort = e.target.value; remember({ sort: sweepSort }); sort(); draw(); }; sort(); draw();
+  } catch (e) { if (tab === here && turn === sweepTurn) $("#rows").innerHTML = `<p class="error">${esc(e.message)}</p>`; }
+}
+
+/* ------------------------------------------------------------------ pair */
+const slot = (p, id, word, off) => p ? `<button type="button" class="slot full tint" style="${tint(p.species)}" id="${id}">${face(p.species, "l")}<span><span class="title">${p.shiny ? STAR + " " : ""}${p.alpha ? MARK + " " : ""}${esc(p.species)} ${sex(p.gender)}</span><br><span class="small">${esc(p.nature)}, on ${esc(account(p.account_id))}</span><br>${strip(p.ivs, is31)}</span></button>` : `<button type="button" class="slot" id="${id}" ${off ? "disabled" : ""}><span class="title">${word}</span></button>`;
+const pickMon = (title, mons, done) => choose(title, mons.map(p => ({ key: p.id, name: p.species, find: [p.nature, account(p.account_id), p.raid ? "raid" : "", p.trained ? "trained" : ""].join(" "), sub: `${sex(p.gender)} ${p.ivs.map(v => v ?? "?").join("/")}<br>${esc(account(p.account_id))}${guarded(p) ? "<br><b>Protected</b>" : ""}` })), k => done(+k));
+function pairView() {
+  const mons = state.pokemon.filter(p => species[p.species]?.breeds).sort((a, b) => a.species.localeCompare(b.species));
+  const a = mons.find(p => p.id === pair.a), fits = a ? mons.filter(b => couple(a, b)) : [];
+  if (!fits.some(p => p.id === pair.b)) pair.b = null;
+  const held = v => options(["Everstone", ...ref.stats.map(s => [ref.power[s], `${ref.power[s]} (${SHORT[ref.stats.indexOf(s)]})`])], v, "Nothing");
+  const b = fits.find(p => p.id === pair.b);
+  $("#main").innerHTML = `<h2>Check a pair</h2><p class="muted">See the exact odds for one breed before you give up both parents.</p>
+   <div class="stack" style="margin-top:18px"><div class="grid2"><div class="stack">${slot(a, "a", "Choose the first parent")}<label>Holding<select id="ia">${held(pair.item_a)}</select></label></div>
+   <div class="stack">${slot(b, "b", a ? (fits.length ? `Choose from ${fits.length} that fit` : "None of yours can breed with it") : "Then the second parent", !fits.length)}<label>Holding<select id="ib">${held(pair.item_b)}</select></label></div></div>
+   <fieldset><legend>Stats you care about, at <select id="pm" style="width:auto;padding:2px 6px">${options([31, 30, 28, 25, 20], pair.min)}</select> or better</legend><div class="chips">${ref.stats.map((s, i) => `<button class="pick" data-s="${s}" aria-pressed="${pair.want.includes(s)}">${SHORT[i]}</button>`).join("")}</div></fieldset></div>
+   <div id="odds" style="margin-top:18px"></div>`;
+  $("#a").onclick = () => pickMon("First parent", mons, k => { pair.a = k; pairView(); });
+  $("#b").onclick = () => pickMon("Second parent", fits, k => { pair.b = k; pairView(); });
+  $("#ia").onchange = e => { pair.item_a = e.target.value; odds(); }; $("#ib").onchange = e => { pair.item_b = e.target.value; odds(); };
+  $("#pm").onchange = e => { pair.min = +e.target.value; odds(); };
+  $$("[data-s]").forEach(b => b.onclick = () => { const s = b.dataset.s; pair.want = pair.want.includes(s) ? pair.want.filter(x => x !== s) : [...pair.want, s]; b.setAttribute("aria-pressed", pair.want.includes(s)); odds(); });
+  odds();
+}
+function couple(a, b) {
+  if (a.id === b.id || a.shiny !== b.shiny) return false;
+  const x = species[a.species], y = species[b.species], da = x.name === "Ditto", db = y.name === "Ditto";
+  if (da || db) return !(da && db);
+  if (x.male === null || y.male === null) return x.male === y.male && x.egg.join() === y.egg.join() && x.groups.join() === y.groups.join() && family(x.name, y.name);
+  return a.gender !== b.gender && x.groups.some(g => y.groups.includes(g));
+}
+const family = (a, b) => species[a].line === species[b].line;
+async function odds() {
+  const el = $("#odds"); if (!pair.a || !pair.b) { el.innerHTML = ""; return; }
+  try {
+    const r = await api("pair", { a: pair.a, b: pair.b, item_a: pair.item_a, item_b: pair.item_b, ivs: Object.fromEntries(pair.want.map(s => [s, pair.min])) });
+    if (r.problem) { el.innerHTML = `<div class="panel"><p class="error" style="margin:0">${esc(r.problem)}</p></div>`; return; }
+    const pct = p => p > .995 && p < 1 ? ">99%" : p > 0 && p < .01 ? "<1%" : Math.round(p * 100) + "%";
+    el.innerHTML = `<div class="stack">${r.success !== null ? `<div class="banner ${r.success < .5 ? "need" : ""}"><h2>${pct(r.success)} chance of ${pair.want.map(s => SHORT[ref.stats.indexOf(s)]).join(", ")} at ${pair.min}${pair.min < 31 ? " or better" : ""}</h2></div>` : ""}
+    <div class="panel"><div class="row" style="margin-bottom:10px">${face(r.baby.split(" or ")[0])}<h3 style="margin:0">Baby: ${esc(r.baby)}</h3></div><div class="chips" style="margin-bottom:12px"><span class="chip">${r.nature ? esc(r.nature) + " nature, guaranteed" : "Random nature"}</span>${r.egg_moves.map(m => `<span class="chip good">${esc(m)}</span>`).join("")}${r.hidden ? `<span class="chip">${GEM} Hidden Ability possible</span>` : ""}${r.alpha ? `<span class="chip alpha">${MARK}Alpha</span>` : ""}${r.shiny ? `<span class="chip good">Shiny</span>` : ""}</div>
+    <table><thead><tr><th>Stat</th><th>Possible IVs</th></tr></thead><tbody>${r.dist.map((d, i) => `<tr><td class="name">${SHORT[i]}</td><td><div class="row" style="gap:18px">${d.map(([v, p]) => `<span class="row num"><b>${v}</b><span class="bar"><i style="width:${p * 100}%"></i></span>${pct(p)}</span>`).join("")}</div></td></tr>`).join("")}</tbody></table></div></div>`;
+  } catch (e) { el.innerHTML = `<p class="error">${esc(e.message)}</p>`; }
+}
+
+/* ------------------------------------------------------------------- box */
+const filter = { account: "", text: "", kinds: [], nature: "", gender: "", ivs: {}, sort: "iv", show: 60 };
+let filterOpen = false;
+const KINDS = [["", "Everything", () => true], ["material", "Can breed away", material], ["raid", "Raid", p => p.raid], ["trained", "EV trained", p => p.trained], ["alpha", "Alpha", p => p.alpha], ["shiny", "Shiny", p => p.shiny], ["gift", "Starters and gifts", p => p.gift], ["hidden", "Hidden Ability", p => p.hidden]];
+const good = p => p.ivs.filter(v => v === 31).length;
+const SORTS = { new: ["Newest", (a, b) => b.id - a.id], iv: ["Most 31s", (a, b) => good(b) - good(a)], name: ["Name", (a, b) => a.species.localeCompare(b.species)], level: ["Level", (a, b) => (b.level || 0) - (a.level || 0)] };
+function boxView() {
+  $("#main").innerHTML = `<div class="stack"><div class="row between"><h2>My Pokémon</h2><div class="row"><button class="btn" id="add">Add by hand</button>${state.reader ? `<button class="btn go" id="import">Import from game</button>` : ""}</div></div>
+   <div class="chips" id="accs"><button class="pick" data-a="" aria-pressed="${!filter.account}">All accounts (${state.pokemon.length.toLocaleString("en-US")})</button>${state.accounts.map(a => `<button class="pick" data-a="${a.id}" aria-pressed="${filter.account == a.id}">${esc(a.name)} (${state.pokemon.filter(p => p.account_id === a.id).length})</button>`).join("")}<button class="btn link" id="new-acc">Add account</button>${filter.account ? `<button class="btn link" id="ren-acc">Edit account</button><button class="btn link danger" id="del-acc">Delete account</button>` : ""}</div>
+   <div class="row"><input id="q" type="search" placeholder="Search name, nature, ability or move" aria-label="Search" value="${esc(filter.text)}" style="flex:1 1 260px"><label class="row">Sort by<select id="sort" style="width:auto;margin:0">${options(Object.entries(SORTS).map(([k, v]) => [k, v[0]]), filter.sort)}</select></label></div>
+   <div class="chips" id="kinds">${KINDS.map(([k, n]) => `<button class="pick" data-kind="${k}" aria-pressed="${k ? filter.kinds.includes(k) : !filter.kinds.length}">${{ alpha: MARK + " ", hidden: GEM + " ", shiny: STAR + " " }[k] || ""}${n}</button>`).join("")}</div>
+   <details class="panel filters" id="more-f" ${filterOpen ? "open" : ""}><summary><b>Filter by IVs, nature or gender</b></summary><div class="filter-grid">
+    <fieldset><legend>IVs of at least</legend><div class="six">${ref.stats.map((k, i) => `<label>${SHORT[i]}<input data-fiv="${k}" inputmode="numeric" maxlength="2" placeholder="any" value="${filter.ivs[k] ?? ""}"></label>`).join("")}</div></fieldset>
+    <label>Nature<select id="f-nat">${options(Object.keys(ref.natures).sort().map(n => [n, natureLabel(n)]), filter.nature, "Any")}</select></label>
+    <label>Gender<select id="f-sex">${options([["F", "Female"], ["M", "Male"], ["N", "None"]], filter.gender, "Any")}</select></label></div>
+    <button class="btn link" id="f-clear" style="padding-left:0">Clear filters</button></details><div id="list"></div></div>`;
+  $("#add").onclick = () => needAccount(() => form({ account_id: +filter.account || state.accounts[0].id }));
+  if ($("#import")) $("#import").onclick = () => needAccount(importer);
+  $$("#accs .pick").forEach(b => b.onclick = () => { filter.account = b.dataset.a; filter.show = 60; boxView(); });
+  $$("#kinds .pick").forEach(b => b.onclick = () => { const k = b.dataset.kind; filter.kinds = !k ? [] : filter.kinds.includes(k) ? filter.kinds.filter(x => x !== k) : [...filter.kinds, k]; filter.show = 60; $$("#kinds .pick").forEach(x => x.setAttribute("aria-pressed", x.dataset.kind ? filter.kinds.includes(x.dataset.kind) : !filter.kinds.length)); rows(); });
+  $("#more-f").ontoggle = e => { filterOpen = e.target.open; };
+  $$("[data-fiv]").forEach(i => i.oninput = () => { const v = parseInt(i.value); v >= 1 && v <= 31 ? filter.ivs[i.dataset.fiv] = v : delete filter.ivs[i.dataset.fiv]; filter.show = 60; rows(); });
+  $("#f-nat").onchange = e => { filter.nature = e.target.value; filter.show = 60; rows(); }; $("#f-sex").onchange = e => { filter.gender = e.target.value; filter.show = 60; rows(); };
+  $("#f-clear").onclick = () => { Object.assign(filter, { text: "", kinds: [], nature: "", gender: "", ivs: {}, show: 60 }); boxView(); };
+  $("#sort").onchange = e => { filter.sort = e.target.value; rows(); };
+  $("#new-acc").onclick = () => nameAccount(); if ($("#ren-acc")) $("#ren-acc").onclick = () => nameAccount(+filter.account);
+  if ($("#del-acc")) $("#del-acc").onclick = () => { const id = +filter.account, n = state.pokemon.filter(p => p.account_id === id).length; ask(`Delete ${account(id)}?`, n ? `This also removes its ${n} Pokémon from this app. Nothing changes in the game.` : "It has no Pokémon in it.", "Delete account", async () => { state = await api("delete-account", { id }); filter.account = ""; lastPlan = null; boxView(); }); };
+  $("#q").oninput = e => { filter.text = e.target.value; filter.show = 60; rows(); }; rows();
+}
+function rows() {
+  const q = filter.text.trim().toLowerCase(), kinds = KINDS.filter(k => filter.kinds.includes(k[0])).map(k => k[2]), least = Object.entries(filter.ivs).map(([k, v]) => [ref.stats.indexOf(k), v]);
+  const list = state.pokemon.filter(p => (!filter.account || p.account_id == filter.account) && kinds.every(k => k(p)) && (!filter.nature || p.nature === filter.nature) && (!filter.gender || p.gender === filter.gender) && least.every(([i, v]) => p.ivs[i] >= v) && (!q || [p.species, p.nature, p.ability, p.note, ...p.moves].join(" ").toLowerCase().includes(q))).sort(SORTS[filter.sort][1]);
+  $("#list").innerHTML = list.length ? `<p class="muted small">${list.length.toLocaleString("en-US")} Pokémon${filter.kinds.includes("material") ? ". Plans may use these up. Everything else is protected or can't breed" : ""}. Is something wrong? Press a Pokémon to edit it.</p><div class="cards">${list.slice(0, filter.show).map(p => `<button class="card" data-e="${p.id}"><span class="top tint" style="${tint(p.species)}"><span><span class="title">${p.shiny ? STAR + " " : ""}${p.alpha ? MARK + " " : ""}${esc(p.species)} ${sex(p.gender)}</span><br><span class="small">${p.level ? "Level " + p.level : ""}</span></span>${face(p.species, "", p.shiny)}</span>
+      <span class="body">${strip(p.ivs, is31, true)}<span class="small"><b>${esc(p.nature)}</b>${p.ability ? `, ${esc(p.ability)}${p.hidden ? ` ${GEM}` : ""}` : p.hidden ? `, ${GEM}` : ""}</span><span class="small muted">${esc(p.moves.join(", "))}</span>${tags(p) ? `<span class="chips">${tags(p)}</span>` : ""}<span class="small muted foot">${esc(account(p.account_id))}<span class="edit">Edit</span></span></span></button>`).join("")}</div>${list.length > filter.show ? `<div style="text-align:center;margin-top:20px"><button class="btn" id="load">Show more</button></div>` : ""}`
+    : state.pokemon.length ? `<p class="muted">No Pokémon match.</p>` : `<h3>No Pokémon yet</h3><p class="muted">Import a recording of your PC box to add them all at once.</p>`;
+  if ($("#load")) $("#load").onclick = () => { filter.show += 120; rows(); };
+  $$("[data-e]").forEach(b => b.onclick = () => { const p = state.pokemon.find(x => x.id === +b.dataset.e); form(p, { id: p.id, title: `Edit ${p.species}` }); });
+}
+
+/* --------------------------------------------------------------- dialogs */
+const dlg = $("#dialog");
+function open_(html, wide) { dlg.className = wide ? "wide" : ""; dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); $$("[data-close]", dlg).forEach(b => b.onclick = () => dlg.close()); }
+function ask(title, text, yes, fn) { open_(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="row"><button class="btn" data-close>Cancel</button><button class="btn danger" id="yes">${esc(yes)}</button></div>`); $("#yes").onclick = async () => { try { await fn(); dlg.close(); } catch (e) { toast(e.message); } }; }
+function nameAccount(id, then) {
+  open_(`<form class="stack"><h2>${id ? "Edit account" : "Add an account"}</h2><label>Account name<input id="nm" value="${id ? esc(account(id)) : ""}" maxlength="40" placeholder="Your character's name"></label>${state.accounts.some(a => a.id !== id) ? `<label>Shares an Account Box with<select id="nm-box">${options(state.accounts.filter(a => a.id !== id).map(a => [a.id, a.name]), state.accounts.find(a => a.id !== id && a.login === state.accounts.find(x => x.id === id)?.login)?.id, "Nobody")}</select></label><p class="small muted">Characters on the same game login share one Account Box, so they can pass Pokémon without trading.</p>` : ""}<p class="error" id="err"></p><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn go">${id ? "Save" : "Add account"}</button></div></form>`);
+  $("form", dlg).onsubmit = async e => { e.preventDefault(); try { state = await api("account", { id, name: $("#nm").value, shares: +$("#nm-box")?.value || null }); dlg.close(); if (!id) filter.account = String(state.accounts.at(-1).id); boxView(); then && then(); } catch (x) { $("#err").textContent = x.message; } };
+}
+const needAccount = fn => state.accounts.length ? fn() : nameAccount(null, fn);
+function form(p = {}, o = {}) {
+  const bad = new Set(o.unsure || []), u = k => bad.has(k) ? "unsure" : "";
+  const moves = [0, 1, 2, 3].map(i => p.moves?.[i] || "");
+  open_(`<form class="stack"><div class="row">${p.species ? face(p.species, "", p.shiny) : ""}<h2>${esc(o.title || "Add a Pokémon")}</h2></div>${o.intro ? `<p>${esc(o.intro)}</p>` : ""}
+   <div class="grid2"><label>Pokémon<input id="f-species" class="${u("species")}" list="dl-species" value="${esc(p.species)}" autocomplete="off"></label><label>Account<select id="f-acc">${options(state.accounts.map(a => [a.id, a.name]), p.account_id)}</select></label></div>
+   <fieldset><legend>IVs</legend><div class="six">${SHORT.map((s, i) => `<label>${s}<input class="f-iv ${u("ivs")}" inputmode="numeric" placeholder="–" value="${p.ivs?.[i] ?? ""}"></label>`).join("")}</div><div class="small muted" style="margin-top:4px">You can paste 31/20/14/5/31/9 into the first box.</div></fieldset>
+   <details ${p.evs?.some(v => v) ? "open" : ""}><summary>EVs (only matter if it's trained)</summary><div class="six" style="margin-top:8px">${SHORT.map((s, i) => `<label>${s}<input class="f-ev" inputmode="numeric" placeholder="0" value="${p.evs?.[i] || ""}"></label>`).join("")}</div></details>
+   <div class="grid3"><label>Gender<select id="f-gender" class="${u("gender")}"></select></label><label>Nature<select id="f-nature" class="${u("nature")}">${options(Object.keys(ref.natures).sort().map(n => [n, natureLabel(n)]), p.nature, "Unknown")}</select></label><label>Level<input id="f-level" inputmode="numeric" value="${p.level ?? ""}"></label></div>
+   <label>Ability<select id="f-ability" class="${u("ability")}"></select></label>
+   <fieldset><legend>Moves</legend><div class="grid2" style="gap:6px">${moves.map((m, i) => `<input class="f-move ${u("moves")}" list="dl-moves" value="${esc(m)}" aria-label="Move ${i + 1}" autocomplete="off">`).join("")}</div></fieldset>
+   <div class="row" style="gap:10px 18px;flex-wrap:wrap">${[["hidden", "Hidden Ability unlocked"], ["shiny", "Shiny"], ["alpha", "Alpha"], ["keep", "Keep: never use for breeding"], ["stock", "OK to breed away, even if it's a raid or trained Pokémon"]].map(([k, t]) => `<label class="check"><input type="checkbox" id="f-${k}" ${p[k] ? "checked" : ""}>${t}</label>`).join("")}</div>
+   <p class="error" id="err"></p><div class="row between"><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn go">Save</button></div>${o.id ? `<button type="button" class="btn link danger" id="del">Delete</button>` : ""}</div></form>`);
+  const fill = () => { const s = species[findName($("#f-species").value)];
+    $("#f-gender").innerHTML = !s || (s.male > 0 && s.male < 1) ? options([["F", "Female"], ["M", "Male"]], p.gender, "Choose…") : options([s.male === null ? ["N", "None"] : s.male ? ["M", "Male"] : ["F", "Female"]], "");
+    const known = s ? [...s.abilities, ...(s.hidden ? [[s.hidden, s.hidden + " (hidden)"]] : [])] : [];
+    if (p.ability && !known.some(k => (Array.isArray(k) ? k[0] : k) === p.ability)) known.push(p.ability);
+    $("#f-ability").innerHTML = options(known, p.ability, "Unknown"); };
+  fill(); $("#f-species").onchange = () => { p = { ...p, gender: $("#f-gender").value, ability: $("#f-ability").value }; fill(); };
+  $("#f-ability").onchange = e => { if (e.target.value && e.target.value === species[findName($("#f-species").value)]?.hidden) $("#f-hidden").checked = true; };
+  const ivs = $$(".f-iv", dlg);
+  ivs[0].onpaste = e => { const t = e.clipboardData.getData("text").match(/\d+/g); if (t?.length === 6) { e.preventDefault(); ivs.forEach((x, i) => x.value = t[i]); } };
+  $("form", dlg).onsubmit = async e => { e.preventDefault();
+    const num = v => v.trim() === "" ? null : Number(v), ab = $("#f-ability").value;
+    const d = { ...p, species: findName($("#f-species").value), account_id: +$("#f-acc").value, ivs: ivs.map(x => num(x.value)), gender: $("#f-gender").value, nature: $("#f-nature").value, level: num($("#f-level").value), ability: ab, hidden: $("#f-hidden").checked, evs: $$(".f-ev", dlg).map(x => num(x.value) || 0), moves: $$(".f-move", dlg).map(m => m.value.trim()).filter(Boolean), shiny: $("#f-shiny").checked, alpha: $("#f-alpha").checked, keep: $("#f-keep").checked, stock: $("#f-stock").checked };
+    try { if (o.save) { o.save(d); return; } state = await api("pokemon", { pokemon: d, id: o.id, consumes: o.consumes }); dlg.close(); toast("Saved"); lastPlan = null; o.done ? o.done() : boxView(); } catch (x) { $("#err").textContent = x.message; } };
+  if ($("#del")) $("#del").onclick = () => ask(`Delete ${p.species}?`, "This removes it from this app. Nothing changes in the game.", "Delete", async () => { state = await api("delete-pokemon", { id: o.id }); lastPlan = null; boxView(); });
+}
+
+/* ---------------------------------------------------------------- import */
+function importer() {
+  open_(`<div class="stack"><h2>Import from game</h2><p>Open your PC box and start a screen recording with <b>Cmd + Shift + 5</b>. Go through each Pokémon with the arrow keys or by clicking, at any pace that lets the panel on the left update. Then drop the video here. Screenshots of a single Pokémon work too.</p>
+   <label>Which account is this?<select id="i-acc">${options(state.accounts.map(a => [a.id, a.name]), filter.account || state.accounts[0].id)}</select></label>
+   <div class="drop" id="drop"><p style="margin:0 auto 10px">Drop a recording or screenshots here</p><button class="btn go" id="choose">Choose files</button><input type="file" id="file" accept="video/*,image/*,.mov,.mp4" multiple hidden></div>
+   <p class="small muted">Everything is read on this Mac. Reading isn't perfect, so you check the results before they're saved, and you can edit any Pokémon later under My Pokémon.</p><p class="error" id="err"></p><button class="btn" data-close>Cancel</button></div>`);
+  const drop = $("#drop"); $("#choose").onclick = () => $("#file").click(); $("#file").onchange = e => take([...e.target.files]);
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); }; drop.ondragleave = () => drop.classList.remove("over"); drop.ondrop = e => { e.preventDefault(); take([...e.dataTransfer.files]); };
+}
+async function take(files) {
+  if (!files.length) return; const acc = +$("#i-acc").value, found = [], failed = [], missed = [];
+  dlg.oncancel = e => e.preventDefault();
+  open_(`<div class="stack"><h2>Reading your Pokémon…</h2><progress id="pg"></progress><p class="muted" id="pt">Opening files. The very first import takes a little longer.</p></div>`);
+  for (const f of files) {
+    try {
+      if (f.type.startsWith("image/")) { const r = await api("read-screenshot", f); r.found ? found.push({ ...r, frames: 0, shot: URL.createObjectURL(f) }) : failed.push(`${f.name}: no Pokémon panel found`); continue; }
+      let j = await api("read-recording", f);
+      while (!j.result && !j.error) { await new Promise(r => setTimeout(r, 500)); j = await api("job/" + j.id); if (j.of) { $("#pg").max = j.of; $("#pg").value = j.at; $("#pt").textContent = `Read ${Math.round(j.at)} of ${Math.round(j.of)} seconds of ${f.name}`; } }
+      if (j.error) throw new Error(j.error);
+      if (!j.result.length) failed.push(`${f.name}: no Pokémon panels found`);
+      j.result.forEach(r => found.push({ ...r, shot: `/api/job/${j.id}/${r.frame}` })); missed.push(...j.missed);
+    } catch (e) { failed.push(`${f.name}: ${e.message}`); }
+  }
+  dlg.oncancel = null;
+  if (!found.length) { importer(); $("#err").textContent = failed.join(" "); return; }
+  // Count copies, so a second identical twin isn't mistaken for one that's already saved.
+  const id = d => [d.species, d.nature, d.ivs.join()].join(), have = {}; state.pokemon.filter(p => p.account_id === acc).forEach(p => have[id(p)] = (have[id(p)] || 0) + 1);
+  // Characters on one game account share the Account Box, so its Pokémon may already be listed under another name.
+  const elsewhere = {}; state.pokemon.filter(p => p.account_id !== acc).forEach(p => elsewhere[id(p)] = p.account_id);
+  found.forEach(r => { r.dup = have[id(r.draft)]-- > 0; r.shared = !r.dup && /^Account Box/.test(r.box || "") ? elsewhere[id(r.draft)] : null; r.on = !r.dup && !r.shared; });
+  review(found, acc, failed, missed);
+}
+function review(found, acc, failed, missed) {
+  const draw = () => {
+    const n = found.filter(r => r.on).length, bad = found.filter(r => r.on && r.unsure.length).length;
+    open_(`<div class="stack"><h2>Check these ${found.length} Pokémon</h2><p>Compare them with the game before saving. A wrong IV makes a plan that won't work.${bad ? ` <b>${bad} need${bad === 1 ? "s" : ""} something filled in.</b>` : ""}</p>${failed.length ? `<p class="error">${esc(failed.join(" "))}</p>` : ""}${missed.length ? `<p class="error">Skipped ${missed.length}, so record these again: ${esc(missed.map(m => `${m.box} ${m.slot}`).join("; "))}</p>` : ""}
+     <div class="scroll" style="max-height:55vh"><table><tbody>${found.map((r, i) => `<tr class="${r.on ? "" : "off"}"><td><input type="checkbox" data-on="${i}" ${r.on ? "checked" : ""} aria-label="Include ${esc(r.draft.species)}"></td><td>${face(r.draft.species, "s", r.draft.shiny)}</td><td><span class="name">${esc(r.draft.species || "Unknown")}</span> ${sex(r.draft.gender)} <span class="small muted">Lv ${r.draft.level ?? "?"}${r.draft.alpha ? " · Alpha" : ""}${r.draft.shiny ? " · Shiny" : ""}${r.box ? ` · ${esc(r.box)}, ${esc(r.slot)}` : ""}</span></td><td>${strip(r.draft.ivs, is31)}</td><td>${esc(r.draft.nature)}</td><td>${esc(r.draft.ability)}</td><td class="small">${esc(r.draft.moves.join(", "))}</td>
+     <td class="small">${r.dup ? "Already in your list" : r.shared ? `Shared Account Box, already under ${esc(account(r.shared))}` : r.unsure.length ? `<span class="chip item">Check ${esc(r.unsure.join(", "))}</span>` : r.frames === 1 ? "Seen briefly" : ""}</td><td><button class="btn link" data-fix="${i}">Edit</button> <button class="btn link" data-see="${i}">See image</button></td></tr>`).join("")}</tbody></table></div>
+     <p class="small muted">Shiny and Alpha are read from the game. Use Edit to tick Keep on any you never want used for breeding.</p>
+     <p class="error" id="err"></p><div class="row"><button class="btn" data-close>Discard</button><button class="btn go" id="save" ${n ? "" : "disabled"}>Save ${n} to ${esc(account(acc))}</button></div></div>`, true);
+    $$("[data-on]").forEach(b => b.onchange = () => { found[+b.dataset.on].on = b.checked; draw(); });
+    $$("[data-fix]").forEach(b => b.onclick = () => { const r = found[+b.dataset.fix]; form({ ...r.draft, account_id: acc }, { title: "Correct this Pokémon", unsure: r.unsure, save: d => { r.draft = d; r.unsure = []; r.on = true; draw(); } }); $("[data-close]", dlg).onclick = draw; });
+    $$("[data-see]").forEach(b => b.onclick = () => { const r = found[+b.dataset.see]; open_(`<div class="stack"><h2>${esc(r.draft.species)}</h2><img src="${esc(r.shot)}" alt="The frame this was read from" style="max-width:100%;border-radius:8px"><div>${strip(r.draft.ivs, is31, true)}</div><button class="btn" id="back">Back to the list</button></div>`, true); $("#back").onclick = draw; });
+    $("#save").onclick = async () => { try { state = await api("pokemon-batch", { account_id: acc, pokemon: found.filter(r => r.on).map(r => r.draft) }); dlg.close(); toast("Saved"); lastPlan = null; filter.account = String(acc); boxView(); } catch (e) { $("#err").textContent = e.message; } };
+  };
+  draw();
+}
+
+/* ----------------------------------------------------------------- start */
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => (document.documentElement.dataset.theme || (systemDark.matches ? "dark" : "light")) === "dark";
+const themeLabel = () => { $("#theme").textContent = isDark() ? "Light mode" : "Dark mode"; };
+$("#theme").onclick = () => { const t = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = t; localStorage.setItem("theme", t); themeLabel(); };
+systemDark.onchange = themeLabel; themeLabel();
+function go(t) { tab = t; remember({ tab }); $$("#tabs button").forEach(b => b.dataset.tab === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")); ({ plan: planView, sweep: sweepView, alpha: sweepView, pair: pairView, box: boxView })[t](); }
+(async () => {
+  try {
+    [ref, state, colours] = await Promise.all([api("reference"), api("state"), fetch("pokemon/colours.json").then(r => r.ok ? r.json() : {}).catch(() => ({}))]);
+    ref.species.forEach(s => species[s.name] = s);
+    $("#dl-species").innerHTML = options(ref.species.map(s => s.name)); $("#dl-moves").innerHTML = options(ref.moves);
+    $$("#tabs button").forEach(b => b.onclick = () => go(b.dataset.tab));
+    go(["plan", "sweep", "alpha", "pair", "box"].includes(saved.tab) ? saved.tab : "plan");
+  } catch (e) { $("#main").innerHTML = `<p class="error">${esc(e.message)}</p>`; }
+})();

@@ -1,0 +1,71 @@
+# Push a tag like v1.0.0 to build the Mac and Windows apps and publish them as a release.
+# "Run workflow" on the Actions page builds them without publishing.
+name: Build
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r packaging/requirements.txt
+      - run: python -m unittest discover tests
+      - run: V="${GITHUB_REF_NAME#v}"; case "$V" in [0-9]*) ;; *) V=0.0.0 ;; esac; PYTHON=python packaging/mac/build.sh "$V"
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.os }}", path: dist/*.dmg, if-no-files-found: error }
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r packaging/requirements.txt
+      - run: python -m PyInstaller --noconfirm packaging/breeder.spec
+      - run: '& "dist/PokeMMO Breeder/breeder-worker.exe" --check'
+      - name: Make the installer
+        run: |
+          $v = "$env:GITHUB_REF_NAME" -replace '^v', ''
+          if ($v -notmatch '^\d') { $v = '0.0.0' }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DVersion=$v" packaging\windows.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Install it, open the real window and take a picture of it
+        run: |
+          Start-Process dist/PokeMMO-Breeder-Windows.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
+          $app = "$env:LOCALAPPDATA\Programs\PokeMMO Breeder"
+          & "$app\breeder-worker.exe" --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Start-Process "$app\Breeder.exe"
+          Start-Sleep 25
+          Invoke-RestMethod http://127.0.0.1:8427/api/hello
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+          $i.Save("$pwd/windows-window.png")
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/PokeMMO-Breeder-Windows.exe, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-picture, path: windows-window.png }
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: files }
+      - run: gh release create "$GITHUB_REF_NAME" files/macos-*/*.dmg files/windows/*.exe --repo "$GITHUB_REPOSITORY" --title "PokeMMO Breeder $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

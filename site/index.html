@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PokeMMO Breeder</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="See what you can breed from the PokeMMO Pokémon you already own. Free for Mac and Windows.">
+<link rel="icon" href="icon.svg">
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#fff, #171619); --ink: light-dark(#1e1b20, #f4f1f5); --muted: light-dark(#5f5964, #b3adb8); --sunk: light-dark(#f4f1f2, #232126); --line: light-dark(#dcd7da, #413c46); --red: #c9261e; --gold: #ffcb2f; }
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-padding-top: 16px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 -apple-system, "Segoe UI", system-ui, sans-serif; overflow-x: clip; }
+h1, h2, h3, .btn, .name { font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, sans-serif; }
+h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.05; font-weight: 800; margin: 0 0 16px; text-wrap: balance; }
+h2 { font-size: clamp(26px, 3.2vw, 36px); line-height: 1.12; font-weight: 800; margin: 0 0 12px; text-wrap: balance; }
+h3 { font-size: 20px; line-height: 1.25; margin: 0 0 8px; }
+p { margin: 0 0 14px; max-width: 62ch; } a { color: inherit; }
+img, video { display: block; max-width: 100%; height: auto; }
+.band { padding: clamp(40px, 6vw, 84px) max(20px, calc(50vw - 600px)); }
+.hero { background: var(--red); color: #fff; padding-top: 22px; padding-bottom: 0; overflow: hidden; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: clamp(32px, 5vw, 60px); }
+.name { display: flex; gap: 10px; align-items: center; font-weight: 800; font-size: 20px; } .name img { width: 34px; }
+.top nav { display: flex; gap: 22px; } .top nav a { padding: 10px 0; font-weight: 600; text-decoration: none; } .top nav a:hover { text-decoration: underline; }
+.lead { font-size: 20px; max-width: 44ch; margin-bottom: 26px; }
+.btns { display: flex; flex-wrap: wrap; gap: 12px; }
+.btn { display: inline-grid; min-height: 60px; align-content: center; padding: 10px 24px; border-radius: 14px; background: var(--gold); color: #2b2000; font-weight: 800; font-size: 19px; line-height: 1.2; text-decoration: none; }
+.btn small { font: 500 14px/1.3 -apple-system, "Segoe UI", system-ui, sans-serif; }
+.btn:hover { background: #ffd95e; }
+:focus-visible { outline: 3px solid #1f66d6; outline-offset: 3px; } .hero :focus-visible { outline-color: #fff; }
+.fine { font-size: 15px; margin: 14px 0 0; }
+.hero .shot { margin-top: clamp(32px, 4vw, 52px); border-radius: 16px 16px 0 0; width: 100%; aspect-ratio: 1200 / 600; object-fit: cover; object-position: top; }
+video { width: 100%; border-radius: 16px; background: #000; }
+.two { display: grid; grid-template-columns: 5fr 7fr; gap: clamp(24px, 4vw, 56px); align-items: center; }
+.two + .two { margin-top: clamp(40px, 6vw, 80px); } .flip > :first-child { order: 2; } .flip { grid-template-columns: 7fr 5fr; }
+.two img { border: 1px solid var(--line); border-radius: 14px; }
+.sunk { background: var(--sunk); }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 5vw, 64px); }
+ol { margin: 0 0 14px; padding-left: 1.3em; } li { margin-bottom: 8px; } li::marker { font-weight: 700; }
+.fig { font: 800 clamp(56px, 9vw, 104px)/1 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; color: light-dark(#c9261e, #ff8278); margin: 0 0 8px; }
+footer { font-size: 15px; color: var(--muted); border-top: 1px solid var(--line); } footer.band { padding-block: 32px; } footer p { max-width: 90ch; }
+@media (max-width: 760px) { .two, .flip, .cols { grid-template-columns: 1fr; } .flip > :first-child { order: 0; } .btn { width: 100%; } .hero .shot { aspect-ratio: 4 / 3; object-position: top left; } }
+</style>
+</head>
+<body>
+<header class="band hero">
+  <div class="top"><span class="name"><img src="icon.svg" alt="">PokeMMO Breeder</span><nav><a href="#install">Install</a><a href="https://github.com/OWNER/REPO">Code</a></nav></div>
+  <h1>See what you can breed from the Pokémon you already own</h1>
+  <p class="lead">A free app that looks through your PokeMMO characters and finds the cheapest way it can to breed what you want.</p>
+  <div class="btns">
+    <a class="btn" href="https://github.com/OWNER/REPO/releases/latest/download/PokeMMO-Breeder-Mac-Apple-chip.dmg">Download for Mac<small>Apple chip (M1 or newer), .dmg</small></a>
+    <a class="btn" href="https://github.com/OWNER/REPO/releases/latest/download/PokeMMO-Breeder-Windows.exe">Download for Windows<small>Windows 10 or 11, .exe</small></a>
+  </div>
+  <p class="fine">Older Mac with an Intel chip? <a href="https://github.com/OWNER/REPO/releases/latest/download/PokeMMO-Breeder-Mac-Intel.dmg">Get the Intel version</a>. Macs need macOS 13 or newer.</p>
+  <img class="shot" src="breed.jpg" width="1920" height="1216" alt="The What can I breed? page, showing raid Pokémon with the price and number of breeds for each">
+</header>
+<main>
+  <section class="band">
+    <h2>Watch it work</h2>
+    <p>From an empty list to a full breeding plan in about a minute.</p>
+    <video controls preload="metadata" playsinline src="product-video.mp4#t=0.1" width="1920" height="1080"></video>
+  </section>
+  <section class="band sunk">
+    <div class="two"><div><h2>Every step, with what to hold</h2><p>Pick a Pokémon, IVs, nature, ability and moves. The plan shows which two to breed, what each one holds and roughly what it costs. If you're missing a Pokémon, it tells you which one to get.</p><p>Shinies, raid Pokémon and EV-trained Pokémon stay out of the plans, so you don't breed them away.</p></div><img src="plan.jpg" width="1920" height="1216" loading="lazy" alt="A breeding plan showing two parents, their held items and the result"></div>
+    <div class="two flip"><div><h2>All your characters in one list</h2><p>Find every Jolly one with 31 Speed, across all your characters. Filter by nature, IVs, gender, shiny, Alpha or Hidden Ability.</p><p>Alphas have their own tab, because both parents need to be Alphas.</p></div><img src="list.jpg" width="1920" height="1216" loading="lazy" alt="My Pokémon, filtered to Jolly with 31 Speed"></div>
+  </section>
+  <section class="band">
+    <div class="two flip"><div><h2>Add your Pokémon with a screen recording</h2><p>On a Mac, record your screen while you click through your PC boxes, then drop the video into the app. This is a real recording of 372 Pokémon.</p><p>On Windows, you add them by hand for now. The scanner uses a text reader built into Macs.</p></div><video controls preload="metadata" playsinline src="sample-recording.mp4#t=2"></video></div>
+  </section>
+  <section class="band sunk">
+    <div class="two"><div><p class="fig">96.6%</p><p>of 2,554 Pokémon had every detail right on the first try.</p></div><div><h2>Check your list after scanning</h2><p>I tested it on my own six characters. Levels, natures, IVs and EVs were always right. The mistakes were in moves, Hidden Abilities, and a few shiny or Alpha marks.</p><p>I fixed the ones I found, but your recording may still have some. Press Edit on any Pokémon to correct it.</p></div></div>
+  </section>
+  <section class="band" id="install">
+    <h2>Install it</h2>
+    <p>Your computer will warn you the first time, because the app isn't signed with a paid developer certificate. You only need to do this once.</p>
+    <div class="cols">
+      <div><h3>Mac</h3><ol><li>Open the .dmg file and drag PokeMMO Breeder to Applications.</li><li>Open the app. Your Mac will block it, so close that message.</li><li>Go to System Settings, Privacy &amp; Security, scroll down and press <b>Open Anyway</b>.</li></ol></div>
+      <div><h3>Windows</h3><ol><li>Open the .exe file.</li><li>If you see a blue warning, press <b>More info</b>, then <b>Run anyway</b>.</li><li>Press Install. PokeMMO Breeder will be in your Start menu.</li></ol><p>I only have a Mac, so please <a href="https://github.com/OWNER/REPO/issues">tell me</a> if something doesn't work on Windows.</p></div>
+    </div>
+  </section>
+</main>
+<footer class="band">
+  <p>This is my first PokeMMO project, made with the assistance of Claude. It doesn't log in to the game, change it or play for you, and your list stays on your computer.</p>
+  <p>A fan project, not connected to PokeMMO, Nintendo, Game Freak or The Pokémon Company. <a href="https://github.com/OWNER/REPO">See the code on GitHub</a></p>
+</footer>
+</body>
+</html>

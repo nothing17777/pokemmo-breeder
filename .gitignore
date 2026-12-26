@@ -1,0 +1,16 @@
+build/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+# Your own list, recordings and the game's pictures never go online.
+*.db
+*.db.*
+videos/
+web/pokemon/
+*.nds
+# Raw files data/reference.json was made from.
+data/source/
+
+# Draft of the forum post
+forum-post.md

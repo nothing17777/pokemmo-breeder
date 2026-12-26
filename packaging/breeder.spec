@@ -1,0 +1,17 @@
+# PyInstaller recipe: python -m PyInstaller packaging/breeder.spec
+import os, sys
+from pathlib import Path
+
+root, win = Path(SPECPATH).parent, os.name == "nt"
+# Named one by one, so nobody's own list or the game's pictures can slip in.
+data = [(str(root / "web" / f), "web") for f in ("index.html", "app.js", "style.css", "icon.svg")]
+data += [(str(root / "data" / f), "data") for f in ("reference.json", "game-abilities.json")]
+extra = [] if win else [(str(root / "build" / "ocr"), ".")]
+a = Analysis([str(root / "packaging" / "breeder.py")], pathex=[str(root)], datas=data, binaries=extra,
+             excludes=["tkinter", "unittest", "pydoc", "test"])
+pyz = PYZ(a.pure)
+icon = str(root / "packaging" / "icon.ico") if win else None
+exes = [EXE(pyz, a.scripts, exclude_binaries=True, name="Breeder" if win else "breeder", console=not win, icon=icon)]
+if win:
+    exes.append(EXE(pyz, a.scripts, exclude_binaries=True, name="breeder-worker", console=True, icon=icon))
+COLLECT(*exes, a.binaries, a.datas, name="PokeMMO Breeder" if win else "engine")
