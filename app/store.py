@@ -15,12 +15,13 @@ CREATE TABLE IF NOT EXISTS pokemon (
     ivs TEXT NOT NULL, moves TEXT NOT NULL DEFAULT '[]',
     hidden INTEGER NOT NULL DEFAULT 0, shiny INTEGER NOT NULL DEFAULT 0,
     alpha INTEGER NOT NULL DEFAULT 0, keep INTEGER NOT NULL DEFAULT 0,
-    stock INTEGER NOT NULL DEFAULT 0, evs TEXT,
+    stock INTEGER NOT NULL DEFAULT 0, evs TEXT, raider TEXT,
     note TEXT NOT NULL DEFAULT '', added TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 """
 FIELDS = ("account_id", "species", "gender", "nature", "ability", "level", "ivs", "moves",
-          "hidden", "shiny", "alpha", "keep", "stock", "note", "evs")
+          "hidden", "shiny", "alpha", "keep", "stock", "note", "evs", "raider")
+RAIDER = ("physical", "special", "support", "no")      # the player's own word on raids; None goes by the rule
 FLAGS = ("hidden", "shiny", "alpha", "keep", "stock")      # stock: fine to breed away, even if it fits a raid role
 
 
@@ -36,7 +37,7 @@ class Store:
         if "login" not in [r["name"] for r in c.execute("PRAGMA table_info(accounts)")]:
             c.execute("ALTER TABLE accounts ADD COLUMN login INTEGER")
         have = [r["name"] for r in c.execute("PRAGMA table_info(pokemon)")]
-        for name, kind in (("stock", "INTEGER NOT NULL DEFAULT 0"), ("evs", "TEXT")):
+        for name, kind in (("stock", "INTEGER NOT NULL DEFAULT 0"), ("evs", "TEXT"), ("raider", "TEXT")):
             if name not in have:
                 c.execute("ALTER TABLE pokemon ADD COLUMN %s %s" % (name, kind))
 
@@ -125,10 +126,12 @@ class Store:
         level = d.get("level")
         if level is not None and (type(level) is not int or not 1 <= level <= 100):
             raise ValueError("Level is a number from 1 to 100.")
+        if d.get("raider") and d["raider"] not in RAIDER:
+            raise ValueError("Unknown raid setting: %s" % d["raider"])
         ability = d.get("ability") or None
         out = dict(account_id=d.get("account_id"), species=s["name"], gender=gender, nature=d.get("nature") or None,
                    ability=ability, level=level, ivs=json.dumps(ivs), moves=json.dumps(moves),
-                   note=str(d.get("note") or "")[:300], evs=json.dumps(evs) if evs else None)
+                   note=str(d.get("note") or "")[:300], evs=json.dumps(evs) if evs else None, raider=d.get("raider") or None)
         out.update({f: int(bool(d.get(f))) for f in FLAGS})
         if ability and ability == s["hidden"]:
             out["hidden"] = 1

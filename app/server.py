@@ -128,7 +128,7 @@ class App(BaseHTTPRequestHandler):
                 continue
             if b.get("alpha") and not p["alpha"]:       # an egg is only an Alpha if both parents are
                 continue
-            why = ("starter or gift" if gift(p) else "raid Pokémon" if self.role(p) and not b.get("use_raid") else "EV trained" if trained(p) and not p["stock"] and not b.get("use_raid") else "Alpha" if p["alpha"] and not (b.get("use_alpha") or b.get("alpha")) else
+            why = ("starter or gift" if gift(p) else "raid Pokémon" if (self.role(p) or p["raider"] == "support" and not p["stock"]) and not b.get("use_raid") else "EV trained" if trained(p) and not p["stock"] and not b.get("use_raid") else "Alpha" if p["alpha"] and not (b.get("use_alpha") or b.get("alpha")) else
                    "marked keep" if p["keep"] else "shiny" if p["shiny"] else None)
             if why:
                 spared.append((p, why))
@@ -247,7 +247,7 @@ class App(BaseHTTPRequestHandler):
             for p in self.store.pokemon():
                 if role in RAID and (p["alpha"] or not b.get("alpha")) and (not b.get("accounts") or p["account_id"] in b["accounts"]) and raid(p) == {"atk": "physical", "spa": "special"}[side]:
                     ln = REF.line(p["species"])
-                    pile = done if p["nature"] in RAID[role] else fast
+                    pile = done if p["nature"] in RAID[role] or p["raider"] else fast
                     pile[ln] = pile.get(ln, 0) + 1
             kept = []
             for r in rows:

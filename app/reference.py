@@ -41,8 +41,8 @@ FIVE_NATURES = {"Jolly": "atk", "Adamant": "atk", "Timid": "spa", "Modest": "spa
 
 
 def raider_natures(attack):
-    """What a new raider is bred with: raises the attack it uses, without lowering Speed."""
-    return [n for n, (up, down) in NATURES.items() if up == attack and down not in (attack, "spe")]
+    """What a new raider is bred with: raises the attack it uses without lowering Speed, or raises Speed and lowers the other attack."""
+    return [n for n, (up, down) in NATURES.items() if up == attack and down != "spe" or up == "spe" and down == ("spa" if attack == "atk" else "atk")]
 
 
 def raid_natures(attack):
@@ -55,7 +55,10 @@ def raid(p, least=30):
 
     Speed and one attack at `least` or better, with a nature that raises either of
     those two and lowers neither. Ditto is breeding stock whatever its IVs.
+    What the player marked by hand comes first.
     """
+    if p.get("raider"):
+        return p["raider"] if p["raider"] in ("physical", "special") else None
     iv = dict(zip(STATS, p["ivs"]))
     if p["species"] == "Ditto" or (iv["spe"] or 0) < least:
         return None
@@ -72,7 +75,9 @@ SETUP = {"Tailwind", "Haze", "Defog", "Reflect", "Light Screen", "Gravity", "Hea
 
 def support(p):
     """Can it set up a raid for the others? Prankster moves first, so it counts whatever it knows now.
-    Anything else needs two of the moves, and the level for the lowest raid."""
+    Anything else needs two of the moves, and the level for the lowest raid. The player's own mark comes first."""
+    if p.get("raider") in ("support", "no"):
+        return p["raider"] == "support"
     return p.get("ability") == "Prankster" or (p.get("level") or 0) >= 60 and len(SETUP & set(p["moves"])) >= 2
 
 

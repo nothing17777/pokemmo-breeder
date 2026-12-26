@@ -41,6 +41,21 @@ class Raid(unittest.TestCase):
         self.assertTrue(support(dict(gothitelle, level=60)))
         self.assertFalse(support(dict(gothitelle, level=59)))
 
+    def test_the_players_own_mark_wins(self):
+        good, bad = [0, 31, 0, 0, 0, 31], [1, 2, 3, 4, 5, 6]
+        for mark, ivs, raids, helps, safe in ((None, good, "physical", False, True), ("no", good, None, False, False), ("physical", bad, "physical", False, True),
+                                              ("special", good, "special", False, True), ("support", bad, None, True, True), (None, bad, None, False, False)):
+            with tempfile.TemporaryDirectory() as d:
+                a = self.app(d + "/x.db")
+                a.store.save_account("one")
+                a.store.save_pokemon(p("Jolly", ivs, raider=mark))
+                q = a.state()["pokemon"][0]
+                self.assertEqual((q["raider"], q["raid"], q["support"]), (mark, raids, helps))
+                self.assertEqual(not a.chosen({})[0], safe, mark)
+                self.assertEqual(len(a.chosen({"use_raid": True})[0]), 1)
+                with self.assertRaises(ValueError):
+                    a.store.save_pokemon(p("Jolly", good, raider="maybe"))
+
     def test_any_raid_nature_picks_one_and_carries_it_through(self):
         with tempfile.TemporaryDirectory() as d:
             a = self.app(d + "/x.db")
@@ -53,8 +68,8 @@ class Raid(unittest.TestCase):
             self.assertEqual(r["nature"], "Lonely")
             a.store.save_pokemon(p("Hasty", [0, 0, 0, 0, 0, 30], gender="F"), 1)
             self.assertTrue(a.api_plan({"species": "Garchomp", "ivs": {"atk": 30, "spe": 30}, "nature": "raid-atk"})["buys"])
-            self.assertEqual(sorted(server.RAID["raid-atk"]), ["Adamant", "Lonely", "Naughty"])
-            self.assertEqual(sorted(server.RAID["raid-spa"]), ["Mild", "Modest", "Rash"])
+            self.assertEqual(sorted(server.RAID["raid-atk"]), ["Adamant", "Jolly", "Lonely", "Naughty"])
+            self.assertEqual(sorted(server.RAID["raid-spa"]), ["Mild", "Modest", "Rash", "Timid"])
 
     def test_alpha_uses_only_alphas_and_never_a_shiny(self):
         goal = {"species": "Garchomp", "ivs": {"atk": 31, "spe": 31}, "alpha": True}

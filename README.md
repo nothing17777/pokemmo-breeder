@@ -68,7 +68,7 @@ Speed and one attack at 30 or 31, with a nature that raises either of those two 
 
 EV-trained Pokémon (400 or more EVs in total) are protected the same way and share both switches.
 
-"30 or 31" both count: the two raider buttons ask for 30 or better, with whichever of these natures is cheapest. 5×31 has a button each for Jolly, Adamant, Timid and Modest. Raiders take Adamant, Lonely or Naughty for physical, Modest, Mild or Rash for special. Raiders you own with a Speed nature (like Jolly or Timid) are still protected.
+"30 or 31" both count: the two raider buttons ask for 30 or better, with whichever of these natures is cheapest. 5×31 has a button each for Jolly, Adamant, Timid and Modest. Raiders take Adamant, Jolly, Lonely or Naughty for physical, Modest, Timid, Mild or Rash for special. Raiders you own with Hasty or Naive are still protected. If you see it differently, edit the Pokémon and set Raids yourself: raid ready as physical, special or support, or not for raids. Your choice always wins.
 
 ## How cheap a plan is
 
