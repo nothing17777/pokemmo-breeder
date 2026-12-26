@@ -274,10 +274,12 @@ let filterOpen = false;
 const iv = (p, stat) => p.ivs[ref.stats.indexOf(stat)] ?? -1;
 const evolved = id => evolved.ids.has(id);       // is there a Pokemon that evolves from this one?
 // [key, name, test, group]. Two of the same group widen the search, anything else narrows it.
+const TIERS = [[3, 60, 65], [4, 75, 80], [5, 95, 100], [6, 100, 100]];       // the levels each raid lets in
 const KINDS = [["", "Everything", () => true], ["material", "Can breed away", material], ["raid-p", "Physical raiders", p => p.raid === "physical", "raid"], ["raid-s", "Special raiders", p => p.raid === "special", "raid"],
   ["near", "Raid IVs, wrong nature", p => !p.raid && p.species !== "Ditto" && iv(p, "spe") >= 30 && (iv(p, "atk") >= 30 || iv(p, "spa") >= 30)],
   ["trained", "EV trained", p => p.trained], ["alpha", "Alpha", p => p.alpha], ["shiny", "Shiny", p => p.shiny], ["hidden", "Hidden Ability", p => p.hidden], ["egg", "Has an egg move", p => { const s = species[p.species]; return s && p.moves.some(m => s.egg.includes(m) && !s.natural.includes(m)); }],
-  ["ditto", "Ditto", p => p.species === "Ditto"], ["gift", "Starters and gifts", p => p.gift], ["keep", "Marked Keep", p => p.keep], ["check", "Missing details", p => !p.nature || !p.ability || !p.gender || !p.moves.length || p.ivs.includes(null)]];
+  ["ditto", "Ditto", p => p.species === "Ditto"], ["gift", "Starters and gifts", p => p.gift], ["keep", "Marked Keep", p => p.keep], ...TIERS.map(([n, from, to]) => ["tier" + n, `${n}★ raids`, p => p.level >= from && p.level <= to, "tier"]),
+  ["check", "Missing details", p => !p.nature || !p.ability || !p.gender || !p.moves.length || p.ivs.includes(null)]];
 /* Everything under More filters: [field, label for the summary line, test]. */
 const MORE = {
   nature: [v => natureName(v), (p, v) => v.startsWith("up-") ? ref.natures[p.nature]?.[0] === v.slice(3) : ref.raid[v] ? ref.raid[v].includes(p.nature) : p.nature === v],
@@ -301,7 +303,8 @@ function boxView() {
   $("#main").innerHTML = `<div class="stack"><div class="row between"><h2>My Pokémon</h2><div class="row"><button class="btn" id="add">Add by hand</button>${state.reader ? `<button class="btn go" id="import">Import from game</button>` : ""}</div></div>
    <div class="chips" id="accs"><button class="pick" data-a="" aria-pressed="${!filter.account}">All accounts (${state.pokemon.length.toLocaleString("en-US")})</button>${state.accounts.map(a => `<button class="pick" data-a="${a.id}" aria-pressed="${filter.account == a.id}">${esc(a.name)} (${state.pokemon.filter(p => p.account_id === a.id).length})</button>`).join("")}<button class="btn link" id="new-acc">Add account</button>${filter.account ? `<button class="btn link" id="ren-acc">Edit account</button><button class="btn link danger" id="del-acc">Delete account</button>` : ""}</div>
    <div class="row"><input id="q" type="search" placeholder="Search name, nature, ability or move" aria-label="Search" value="${esc(filter.text)}" style="flex:1 1 260px"><label class="row">Sort by<select id="sort" style="width:auto;margin:0">${options(Object.entries(SORTS).map(([k, v]) => [k, v[0]]), filter.sort)}</select></label></div>
-   <div class="chips" id="kinds">${KINDS.map(([k, n]) => `<button class="pick" data-kind="${k}" aria-pressed="${k ? filter.kinds.includes(k) : !filter.kinds.length}">${{ alpha: MARK + " ", hidden: GEM + " ", shiny: STAR + " " }[k] || ""}${n}</button>`).join("")}</div>
+   <div id="kinds"><div class="chips">${KINDS.filter(k => k[3] !== "tier").map(([k, n]) => `<button class="pick" data-kind="${k}" aria-pressed="${k ? filter.kinds.includes(k) : !filter.kinds.length}">${{ alpha: MARK + " ", hidden: GEM + " ", shiny: STAR + " " }[k] || ""}${n}</button>`).join("")}</div>
+    <div class="chips tiers"><b class="small">Right level for</b>${TIERS.map(([n, from, to]) => `<button class="pick" data-kind="tier${n}" aria-pressed="${filter.kinds.includes("tier" + n)}">${n}★ raids <span class="lv">Lv ${from === to ? from : `${from}–${to}`}</span></button>`).join("")}</div></div>
    <div class="chips types" id="types" role="group" aria-label="Type">${TYPES.map(t => `<button class="pick type" data-type="${t}" aria-pressed="${filter.types.includes(t)}"><i class="t-${t}"></i>${t}</button>`).join("")}</div>
    <details class="panel filters" id="more-f" ${filterOpen ? "open" : ""}><summary><b>More filters: IVs, nature, moves, ability, level and more</b></summary><div class="filter-grid">
     <fieldset><legend>IVs of at least</legend><div class="six">${ref.stats.map((k, i) => `<label>${SHORT[i]}<input data-fiv="${k}" inputmode="numeric" maxlength="2" placeholder="any" value="${filter.ivs[k] ?? ""}"></label>`).join("")}</div></fieldset>
