@@ -412,6 +412,8 @@ window.WORDS = {
   "Next to Dump Moddable Resources, press <b>Run Utility</b>.": "在“转存可编辑资源”旁边点<b>运行工具</b>。",
   "Tick only <b>Possessed Pokémon</b> and press <b>Yes</b>.": "只勾选<b>已拥有的Pokémon</b>，然后点<b>是</b>。",
   "Come back here. Your Pokémon show up by themselves.": "回到这里。你的 Pokémon 会自动出现。",
+  "Come back here and add the file it made, <b>dump.zip</b>.": "回到这里，添加生成的文件 <b>dump.zip</b>。",
+  "Where to find it on {0}:": "在 {0} 上的位置：",
   "PokeMMO's settings: Utilities, Dump Moddable Resources, Possessed Pokémon ticked, Yes": "PokeMMO 的设置：工具，转存可编辑资源，勾选已拥有的Pokémon，是",
   "Looking for PokeMMO…": "正在查找 PokeMMO…",
   "Not working? Add the file yourself": "不行吗？自己添加文件",

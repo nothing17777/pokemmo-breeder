@@ -412,6 +412,8 @@ window.WORDS = {
   "Next to Dump Moddable Resources, press <b>Run Utility</b>.": "Drück neben „Exportiere modbare Ressourcen“ auf <b>Starte</b>.",
   "Tick only <b>Possessed Pokémon</b> and press <b>Yes</b>.": "Setz nur bei <b>Besessene Pokémon</b> ein Häkchen und drück <b>Ja</b>.",
   "Come back here. Your Pokémon show up by themselves.": "Komm hierher zurück. Deine Pokémon erscheinen von selbst.",
+  "Come back here and add the file it made, <b>dump.zip</b>.": "Komm hierher zurück und füge die erstellte Datei <b>dump.zip</b> hinzu.",
+  "Where to find it on {0}:": "Wo du sie findest, unter {0}:",
   "PokeMMO's settings: Utilities, Dump Moddable Resources, Possessed Pokémon ticked, Yes": "Einstellungen in PokeMMO: Hilfsmittel, Exportiere modbare Ressourcen, Häkchen bei Besessene Pokémon, Ja",
   "Looking for PokeMMO…": "PokeMMO wird gesucht…",
   "Not working? Add the file yourself": "Klappt nicht? Füg die Datei selbst hinzu",

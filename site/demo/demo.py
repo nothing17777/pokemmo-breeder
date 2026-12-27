@@ -1,15 +1,23 @@
 """Runs the real app inside a web page (Pyodide): same planner, no server. Loaded by worker.js."""
 import json
+import os
 
-from app import overview, server
+from app import export, overview, server
 from app.planner import Planner
 from app.store import Store
 
 
-def start(db, found):
+DUMP = "/home/pyodide/dump.zip"
+
+
+def start(db, found, mine=False):
+    """`mine`: the player's own list, which starts empty and can read the game's export."""
     server.App.store = Store(db, server.REF)
     overview._cache.update({k: rows for k, rows in found})
     overview.overview = look
+    if mine:
+        state = server.App.state
+        server.App.state = lambda self: dict(state(self), imports="file")
     return object.__new__(server.App)
 
 
@@ -27,6 +35,11 @@ def answer(app, path, body):
     try:
         if path == "state":
             return json.dumps([200, app.state()])
+        if path == "read-export":
+            try:
+                return json.dumps([200, export.read(DUMP, server.REF)])
+            finally:
+                os.remove(DUMP)
         return json.dumps([200, getattr(app, "api_" + path.replace("-", "_"))(json.loads(body or "{}"))])
     except (ValueError, KeyError, TypeError) as e:
         return json.dumps([400, {"error": str(e) or "Something in that request was missing."}])

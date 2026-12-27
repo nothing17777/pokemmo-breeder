@@ -1,6 +1,6 @@
 # PokeMMO Breeder
 
-**[▶ Try it in your browser](https://nothing17777.github.io/pokemmo-breeder/demo/)** with my Pokémon, nothing to install  |  **[Website](https://nothing17777.github.io/pokemmo-breeder/)**  |  **[Watch the short video](https://nothing17777.github.io/pokemmo-breeder/tour.mp4)**
+**[▶ Use it in your browser](https://nothing17777.github.io/pokemmo-breeder/demo/?mine)** with your own Pokémon, nothing to install  |  **[Demo](https://nothing17777.github.io/pokemmo-breeder/demo/)** with mine  |  **[Website](https://nothing17777.github.io/pokemmo-breeder/)**  |  **[Watch the short video](https://nothing17777.github.io/pokemmo-breeder/tour.mp4)**
 
 See what you can breed from the Pokémon you already own, across all your PokeMMO characters. Pick a target and it gives you the cheapest plan it can find: which two to breed, in what order, what to hold, and what you still need to get.
 
