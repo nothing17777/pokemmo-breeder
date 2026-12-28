@@ -4,7 +4,7 @@
 
 Reads the file PokeMMO already keeps on this computer and never changes it.
 Writes web/pokemon/<number>.png and colours.json (each one's main hue and
-saturation). Nothing is downloaded.
+saturation), and item-<name>.png for the held items raids use. Nothing is downloaded.
 """
 import colorsys
 import json
@@ -12,12 +12,29 @@ import os
 import struct
 import sys
 import zlib
+import zipfile
 from pathlib import Path
 
 from .game import folders
 from .places import PICTURES as OUT
 
 SPRITES = (0, 0, 4)              # a/0/0/4: 20 files for every Pokemon
+ICONS = (0, 2, 5)                # a/0/2/5: item icons. Below, which file is the drawing and which its colours
+ITEMS = {"White Herb": (252, 253), "Choice Band": (263, 264), "Choice Scarf": (512, 513), "Choice Specs": (520, 521), "Life Orb": (498, 499),
+         "Focus Sash": (659, 660), "Expert Belt": (496, 497), "Light Clay": (611, 612), "Flame Orb": (504, 505), "Wide Lens": (490, 491),
+         "Iron Ball": (613, 614), "Charcoal": (320, 321), "Mystic Water": (308, 309), "Poison Barb": (312, 313), "Leftovers": (291, 292),
+         "Rocky Helmet": (918, 919), "Chesto Berry": (166, 167),
+         "Lum Berry": (180, 181), "Sitrus Berry": (182, 183), "Figy Berry": (184, 185), "Mago Berry": (188, 189), "Aguav Berry": (190, 191),
+         "Charti Berry": (576, 577), "Jaboca Berry": (592, 593), "Rowap Berry": (594, 595), "Mental Herb": (252, 262),
+         "Muscle Band": (492, 493), "Wise Glasses": (494, 495), "Silver Powder": (267, 268), "Metal Coat": (289, 290), "Soft Sand": (297, 298), "Hard Stone": (299, 300), "Miracle Seed": (301, 302),
+         "Black Glasses": (303, 304), "Black Belt": (305, 304), "Magnet": (306, 307), "Sharp Beak": (310, 311), "Never-Melt Ice": (314, 315),
+         "Spell Tag": (316, 317), "Twisted Spoon": (318, 319), "Dragon Fang": (322, 323), "Silk Scarf": (324, 325),
+         **{t + " Plate": (619, 620 + i) for i, t in enumerate(("Flame", "Splash", "Zap", "Meadow", "Icicle", "Fist", "Toxic", "Earth", "Sky", "Mind",
+                                                                "Insect", "Stone", "Spooky", "Draco", "Dread", "Iron"))},
+         **{t + " Gem": (934, 935 + i) for i, t in enumerate(("Fire", "Water", "Electric", "Grass", "Ice", "Fighting", "Poison", "Ground", "Flying",
+                                                              "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel", "Normal"))}}
+OWN_ITEMS = {"Assault Gear": 1423, "Covert Mantle": 1508, "Loaded Dice": 1509, "Safety Goggles": 1510}      # PokeMMO's own, in its resources.zip
+icon_file = lambda name: OUT / ("item-%s.png" % name.lower().replace(" ", "-"))
 u16 = lambda b, o: struct.unpack_from("<H", b, o)[0]
 u32 = lambda b, o: struct.unpack_from("<I", b, o)[0]
 
@@ -142,6 +159,31 @@ def colour(grid):
     return [round(360 * sum(w * h for w, h, _ in best) / weight), round(100 * sum(w * s for w, _, s in best) / weight)]
 
 
+def icon(tiles, palette):
+    """An item's picture, 32 by 32, without its empty border."""
+    char, pal = block(lz11(tiles), b"RAHC"), block(lz11(palette), b"TTLP")
+    data, colours = char[8 + u32(char, 28):], pal[8 + u32(pal, 20):]
+    rgba = [bytes([(u16(colours, 2 * i) >> s & 31) * 255 // 31 for s in (0, 5, 10)] + [255 if i else 0]) for i in range(16)]
+    grid = [[rgba[data[(y // 8 * 4 + x // 8) * 32 + (y % 8 * 8 + x % 8) // 2] >> (4 * (x & 1)) & 15] for x in range(32)] for y in range(32)]
+    ys = [y for y in range(32) if any(p[3] for p in grid[y])]
+    xs = [x for x in range(32) if any(grid[y][x][3] for y in ys)]
+    return [row[xs[0]:xs[-1] + 1] for row in grid[ys[0]:ys[-1] + 1]]
+
+
+def items(rom=None):
+    rom = Path(rom or find())
+    files = unpack(file_at(memoryview(rom.read_bytes()), ICONS))
+    OUT.mkdir(parents=True, exist_ok=True)
+    own = rom.parent.parent / "data/resources.zip"
+    if own.exists():
+        with zipfile.ZipFile(own) as z:
+            for name, n in OWN_ITEMS.items():
+                if "sprites/itemicons/%d.png" % n in z.namelist():
+                    icon_file(name).write_bytes(z.read("sprites/itemicons/%d.png" % n))
+    for name, (tiles, palette) in ITEMS.items():
+        icon_file(name).write_bytes(png(icon(files[tiles], files[palette])))
+
+
 def find():
     for f in (f for d in folders() for f in sorted((d / "roms").glob("*.nds"))):
         with open(f, "rb") as fh:
@@ -172,9 +214,12 @@ def once():
     try:
         if not ((OUT / "colours.json").exists() and (OUT / "649-shiny.png").exists()) and find():
             make()
+        if not all(icon_file(name).exists() for name in ITEMS) and find():
+            items()
     except Exception as e:          # they're only decoration
         print("no pictures:", repr(e), file=sys.stderr)
 
 
 if __name__ == "__main__":
     print("Pictures written to", make(sys.argv[1] if len(sys.argv) > 1 else None))
+    items(sys.argv[1] if len(sys.argv) > 1 else None)

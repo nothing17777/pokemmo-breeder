@@ -8,13 +8,14 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import export, game, hunt, overview, pictures, recording, screenshot, shiny
+from . import export, game, hunt, overview, pictures, raids, recording, screenshot, shiny
 from .planner import DEFAULTS, Planner, PlanError, pair_odds
 from .places import DB, PICTURES, ROOT
 from .reference import NATURES, POWER, STAT_NAMES, STATS, Reference, gift, raid, raider_natures, support, trained
 from .store import Store
 
 REF = Reference()
+GUIDES = raids.load()
 WEB = ROOT / "web"
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".gif": "image/gif", ".json": "application/json"}
 LIMIT = 25 * 1024 * 1024
@@ -262,6 +263,9 @@ class App(BaseHTTPRequestHandler):
         mons = [dict(p, raid=bool(self.role(p) or p["raider"] == "support" and not p["stock"])) for p in self.store.pokemon()
                 if not b.get("accounts") or p["account_id"] in b["accounts"]]
         return hunt.hunt(REF, b["species"], mons, {a["id"]: a["ot"] for a in self.store.accounts()})
+
+    def api_raids(self, b):
+        return {"raids": raids.board(REF, GUIDES, self.store.pokemon(), self.store.accounts(), b.get("picks"), b.get("character")), "boosters": {i: t for t, names in raids.PLATES.items() for i in names}}
 
     def api_show_export(self, b):
         return {"found": export.show()}

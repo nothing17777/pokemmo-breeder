@@ -8,7 +8,7 @@ cp site/*.jpg site/*.gif web/icon.svg web/export-howto.gif media/tour.mp4 media/
 sed "s#OWNER/REPO#$2#g" site/index.html > "$OUT/index.html"
 # The demo is the app itself, with the planner running in the page.
 cp -R web/lang "$OUT/demo/"
-cp web/style.css web/icon.svg web/export-howto.gif web/lang.js site/demo/*.js site/demo/*.json site/demo/demo.sqlite "$OUT/demo/"
+cp web/style.css web/icon.svg web/export-howto.gif web/lang.js web/raids.js site/demo/*.js site/demo/*.json site/demo/demo.sqlite "$OUT/demo/"
 python3 - "$OUT/demo" <<'PY'
 import sys, zipfile
 from pathlib import Path
@@ -29,6 +29,7 @@ page = swap(page, "<body>\n", '<body>\n<p style="margin:0;padding:7px 20px;max-w
 with zipfile.ZipFile(out / "app.zip", "w", zipfile.ZIP_DEFLATED) as z:
     for f in sorted(Path("app").glob("*.py")):
         z.write(f, f.as_posix())
-    z.write("data/reference.json", "data/reference.json")
+    for f in ("data/reference.json", "data/raids.json"):
+        z.write(f, f)
     z.write("site/demo/demo.py", "demo.py")
 PY

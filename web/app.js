@@ -17,7 +17,7 @@ async function api(path, body) {
     method: "POST", headers: { "Content-Type": raw ? "application/octet-stream" : "application/json" }, body: raw ? body : JSON.stringify(body)
   });
   // Looking things up is safe to repeat if the connection drops, e.g. when the Mac wakes up. Saving isn't.
-  const again = body === undefined || ["sweep", "plan", "pair", "shiny"].includes(path);
+  const again = body === undefined || ["sweep", "plan", "pair", "shiny", "raids"].includes(path);
   const r = await send().catch(e => { if (!again) throw e; return new Promise(ok => setTimeout(ok, 1500)).then(send); }).catch(() => { throw new Error(tr("The app isn't running. Close this window and open it again.")); });
   const d = await r.json();
   if (!r.ok) throw new Error(d.error ? msg(d.error) : tr("Something went wrong."));
@@ -374,10 +374,14 @@ const evolved = id => evolved.ids.has(id);       // is there a Pokemon that evol
 // [key, name, test, group]. Two of the same group widen the search, anything else narrows it.
 const TIERS = [[3, 60], [4, 75], [5, 95], [6, 100]];       // the lowest level each raid lets in; higher ones are fine
 const ownOT = p => !!p.ot && p.ot === state.accounts.find(a => a.id === p.account_id)?.ot;       // 6★ raids want four of these
+/* What a raid Pokémon still needs: "exp", "evs", "both" or "done". One that isn't for raids has no stage. */
+const TOP = 100;
+const training = p => !(p.raid || p.support) || p.stock ? "" : p.level >= TOP ? p.trained ? "done" : "evs" : p.trained ? "exp" : "both";
 const KINDS = [["", tr("Everything"), () => true], ["material", tr("Can breed away"), material], ["raid-p", tr("Physical raiders"), p => p.raid === "physical", "raid"], ["raid-s", tr("Special raiders"), p => p.raid === "special", "raid"],
   ["support", tr("Raid support"), p => p.support, "raid"], ["near", tr("Raid IVs, wrong nature"), p => !p.raid && !p.raider && p.species !== "Ditto" && iv(p, "spe") >= 30 && (iv(p, "atk") >= 30 || iv(p, "spa") >= 30)],
   ["trained", tr("EV trained"), p => p.trained], ["alpha", tr("Alpha"), p => p.alpha], ["shiny", tr("Shiny"), p => p.shiny], ["hidden", tr("Hidden Ability"), p => p.hidden], ["egg", tr("Has an egg move"), p => { const s = species[p.species]; return s && p.moves.some(m => s.egg.includes(m) && !s.natural.includes(m)); }],
   ["ditto", "Ditto", p => p.species === "Ditto"], ["gift", tr("Starters and gifts"), p => p.gift], ["keep", tr("Marked Keep"), p => p.keep], ["own", tr("My own OT"), ownOT], ...TIERS.map(([n, from]) => ["tier" + n, tr("{0}★ raids", n), p => p.level >= from, "tier"]),
+  ...[["exp", tr("Only needs EXP")], ["both", tr("Needs EVs and EXP")], ["evs", tr("Only needs EVs")], ["done", tr("Fully trained")]].map(([k, n]) => ["train-" + k, n, p => training(p) === k, "train"]),
   ["check", tr("Missing details"), p => !p.nature || !p.ability || !p.gender || !p.moves.length || p.ivs.includes(null)]];
 /* Everything under More filters: [field, label for the summary line, test]. */
 const MORE = {
@@ -410,10 +414,11 @@ function boxView() {
    <div class="chips" id="accs"><button class="pick" data-a="" aria-pressed="${!filter.account}">${tr("All accounts")} (${count(state.pokemon.length)})</button>${state.accounts.map(a => `<button class="pick" data-a="${a.id}" aria-pressed="${filter.account == a.id}">${esc(a.name)} (${state.pokemon.filter(p => p.account_id === a.id).length})</button>`).join("")}<button class="btn link" id="new-acc">${tr("Add account")}</button>${filter.account ? `<button class="btn link" id="ren-acc">${tr("Edit account")}</button><button class="btn link danger" id="del-acc">${tr("Delete account")}</button>` : ""}</div>
    <div class="row"><input id="q" type="search" placeholder="${tr("Search name, nature, ability, move or OT")}" aria-label="${tr("Search")}" value="${esc(filter.text)}" style="flex:1 1 260px">${state.pokemon.some(p => p.ot) ? `<label class="row">${tr("OT")}<select id="ot" data-more="ot" style="width:auto;max-width:230px;margin:0">${options([...state.accounts.filter(a => a.ot).map(a => [a.ot, plainName(a.ot) === plainName(a.name) ? a.name : `${a.name} (${a.ot})`]), ["other", tr("Someone else's")], ["none", tr("Not known")]], filter.ot, tr("Anyone's"))}</select></label>` : ""}<label class="row">${tr("Sort by")}<select id="sort" style="width:auto;margin:0">${options(Object.entries(SORTS).map(([k, v]) => [k, v[0]]), filter.sort)}</select></label></div>
    <div class="chips" id="kinds">${kindButtons(k => COMMON.includes(k[0]) && (k[0] !== "own" || state.pokemon.some(p => p.ot)))}</div>
+   <fieldset id="training"><legend>${tr("Raid Pokémon by training left")}</legend><div class="chips">${kindButtons(k => k[3] === "train")}</div><p class="muted small">${tr("Good IVs and nature, or raid support. EXP is done at level {0}, EVs at 400 or more in total.", TOP)}</p></fieldset>
    <details class="panel filters" id="more-f" ${filterOpen ? "open" : ""}><summary>${tr("<b>All filters</b>")} <span class="muted">${tr("type, raid level, IVs, nature, moves and more")}</span></summary><div class="stack" style="margin-top:14px">
     <fieldset><legend>${tr("Is this type, or knows a strong move of it")}</legend><div class="chips types" id="types">${TYPES.map(t => `<button class="pick type" data-type="${t}" aria-pressed="${filter.types.includes(t)}"><i class="t-${t}"></i>${N.ty(t)}</button>`).join("")}</div></fieldset>
     <fieldset><legend>${tr("High enough level for")}</legend><div class="chips">${TIERS.map(([n, from]) => `<button class="pick" data-kind="tier${n}" aria-pressed="${filter.kinds.includes("tier" + n)}">${tr("{0}★ raids", n)} <span class="lv">${tr("Lv {0}", from + (from < 100 ? "+" : ""))}</span></button>`).join("")}</div></fieldset>
-    <fieldset><legend>${tr("Also")}</legend><div class="chips">${kindButtons(k => k[3] !== "tier" && !COMMON.includes(k[0]))}</div></fieldset></div><div class="filter-grid">
+    <fieldset><legend>${tr("Also")}</legend><div class="chips">${kindButtons(k => !["tier", "train"].includes(k[3]) && !COMMON.includes(k[0]))}</div></fieldset></div><div class="filter-grid">
     <fieldset><legend>${tr("IVs of at least")}</legend><div class="six">${ref.stats.map((k, i) => `<label>${SHORT[i]}<input data-fiv="${k}" inputmode="numeric" maxlength="2" placeholder="${tr("any")}" value="${filter.ivs[k] ?? ""}"></label>`).join("")}</div></fieldset>
     ${pickOne("nature", tr("Nature"), [["raid-atk", tr("Physical raider: {0}", RAID_ATK)], ["raid-spa", tr("Special raider: {0}", RAID_SPA)], ...ref.stats.slice(1).map(s => ["up-" + s, natureName("up-" + s)]), ...natureList()])}
     ${pickOne("gender", tr("Gender"), [["F", tr("Female")], ["M", tr("Male")], ["N", tr("No gender")]])}
@@ -666,13 +671,13 @@ const isDark = () => (document.documentElement.dataset.theme || (systemDark.matc
 const themeLabel = () => { $("#theme").textContent = isDark() ? tr("Light mode") : tr("Dark mode"); };
 $("#theme").onclick = () => { const t = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = t; localStorage.setItem("theme", t); themeLabel(); };
 systemDark.onchange = themeLabel; themeLabel();
-function go(t) { tab = t; remember({ tab }); $$("#tabs button").forEach(b => b.dataset.tab === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")); ({ plan: planView, sweep: sweepView, alpha: sweepView, shiny: shinyView, pair: pairView, box: boxView })[t](); }
+function go(t) { tab = t; remember({ tab }); $$("#tabs button").forEach(b => b.dataset.tab === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")); ({ plan: planView, sweep: sweepView, alpha: sweepView, shiny: shinyView, pair: pairView, raids: raidsView, box: boxView })[t](); }
 (async () => {
   try {
     [ref, state, colours] = await Promise.all([api("reference"), api("state"), fetch("pokemon/colours.json").then(r => r.ok ? r.json() : {}).catch(() => ({}))]);
     ref.species.forEach(s => species[s.name] = s);
     $("#dl-species").innerHTML = options(ref.species.map(s => N.sp(s.name))); $("#dl-moves").innerHTML = options(ref.moves.map(N.mv));
     $$("#tabs button").forEach(b => b.onclick = () => go(b.dataset.tab));
-    go(["plan", "sweep", "alpha", "shiny", "pair", "box"].includes(saved.tab) ? saved.tab : "plan");
+    go(["plan", "sweep", "alpha", "shiny", "pair", "raids", "box"].includes(saved.tab) ? saved.tab : "plan");
   } catch (e) { $("#main").innerHTML = `<p class="error">${esc(e.message)}</p>`; }
 })();
