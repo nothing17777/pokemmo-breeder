@@ -584,7 +584,7 @@ async function take(files) {
 /* The game's export: exact, so there's nothing to check. What's already in the list is brought up to date instead of added again. */
 async function takeExport(f, acc) {
   open_(`<div class="stack"><h2>${tr("Reading the game's export…")}</h2><progress></progress></div>`);
-  let r; try { r = f ? await api("read-export", f) : await api("use-export", {}); if (!r.found.length) throw new Error(tr("There are no Pokémon in that file.")); } catch (e) { importer(); $("#i-acc").value = acc; $("#err").textContent = e.message; return; }
+  let r; try { r = f ? await api("read-export", f) : await api("use-export", {}); if (!r.found.length) throw new Error(r.skipped.length ? tr("That file has {0} Pokémon in it, but this app couldn't read any of them. Please report it and send the file along.", number(r.skipped.length)) : tr("There are no Pokémon in that file.")); } catch (e) { importer(); $("#i-acc").value = acc; $("#err").textContent = e.message; return; }
   const id = d => [species[d.species]?.line, d.nature, d.ivs.join()].join();       // by family, so one that evolved is still recognised
   const uids = {}, looks = {}; state.pokemon.forEach(p => { if (p.uid) uids[p.uid] = p; else (looks[p.account_id + "|" + id(p)] ??= []).push(p); });
   const hits = a => r.found.filter(d => d.uid && uids[d.uid] ? uids[d.uid].account_id === a : looks[a + "|" + id(d)]).length;

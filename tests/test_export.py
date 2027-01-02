@@ -46,6 +46,20 @@ class Export(unittest.TestCase):
         r = export.read(self.zip({"pc": [mon("1"), mon("2", species_name="Newmon"), mon("3", ivs="1/2")]}), REF)
         self.assertEqual((len(r["found"]), r["skipped"]), (1, ["Newmon", "Lucario"]))
 
+    def test_a_game_in_another_language_reads_the_same(self):
+        ids = dict(species_id=448, nature_string_id=180016, ability_id=154)
+        moves = [{"move_id": 396, "move_name": "Aurasphäre"}, {"move_id": 136, "move_name": "Turmkick"}, {"move_id": 883, "move_name": "Schneelandschaft"}]
+        foreign = mon(species_name="路卡利欧", nature_name="Mild (de)", ability_name="Redlichkeit", moves=moves, **ids)
+        r = export.read(self.zip({"pc": [foreign]}), REF)
+        self.assertEqual(r["skipped"], [])
+        d = r["found"][0]
+        self.assertEqual([d[k] for k in ("species", "nature", "ability", "moves")], ["Lucario", "Mild", "Justified", ["Aura Sphere", "High Jump Kick", "Snowscape"]])
+
+    def test_one_it_cannot_read_counts_once(self):
+        bad = mon("9", species_name="Newmon")
+        r = export.read(self.zip({"pc": [bad], "accountPC": [bad]}), REF)
+        self.assertEqual((r["found"], r["skipped"]), ([], ["Newmon"]))
+
     def test_wrong_files_are_explained(self):
         junk = Path(self.dir.name) / "x.zip"
         junk.write_bytes(b"not a zip")

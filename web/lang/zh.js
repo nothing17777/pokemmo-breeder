@@ -440,6 +440,7 @@ window.WORDS = {
   "Open PokeMMO so I can find it": "请打开 PokeMMO，好让我找到它",
   "Leave the game running and come back here.": "让游戏保持运行，然后回到这里。",
   "Reading the game's export…": "正在读取游戏转存的文件…",
+  "That file has {0} Pokémon in it, but this app couldn't read any of them. Please report it and send the file along.": "这个文件里有 {0} 只 Pokémon，但本应用一只也读不出来。请反馈并附上这个文件。",
   "There are no Pokémon in that file.": "这个文件里没有 Pokémon。",
   "Whose Pokémon are these?": "这些是谁的 Pokémon？",
   "You chose {0}, but {1} of these {2} are in {3}'s list.": "你选了 {0}，但这 {2} 只里有 {1} 只在 {3} 的列表里。",
