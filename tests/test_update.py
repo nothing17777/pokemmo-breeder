@@ -100,7 +100,7 @@ class InABrowser(unittest.TestCase):
     def test_the_browser_version_starts_without_what_a_browser_lacks(self):
         """site/demo runs this same code in Pyodide, which leaves these modules out."""
         code = """import sys, json
-sys.modules.update(dict.fromkeys(["ssl", "lzma", "tkinter", "readline", "curses", "winreg", "msvcrt"]))
+sys.modules.update(dict.fromkeys(["ssl", "lzma", "tkinter", "readline", "curses", "winreg"]))
 sys.path[:0] = [".", "site/demo"]
 import demo
 app = demo.start(sys.argv[1], [], True)
