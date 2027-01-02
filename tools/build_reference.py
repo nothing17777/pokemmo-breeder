@@ -51,6 +51,14 @@ STRONG = {"Assurance", "Hex", "Brine", "Icicle Spear", "Rock Blast", "Bullet See
 WEAK = {"Explosion", "Self-Destruct", "Dream Eater", "Focus Punch", "Foul Play", "Snore", "Synchronoise", "Last Resort"}
 
 
+def game_ids(game, skills, moves, abilities):
+    """{the game's own number: name}, so an export is read the same whatever language the game is in."""
+    spell, names = {key(m): m for m in moves}, {key(a): a for a in abilities}
+    spell.update(ALIASES)
+    return {"move_ids": {**{m["id"]: spell[key(m["name"])] for m in skills if key(m["name"]) in spell}, 883: "Snowscape"},     # has a second number in players' exports
+            "ability_ids": {a["id"]: names[key(a["name"])] for g in game for a in g["abilities"] if key(a["name"]) in names}}
+
+
 def as_in_game(out, moves, abilities):
     """Replace the Gen 5 moves and abilities with what the PokeMMO client says."""
     with zipfile.ZipFile(SRC / "pokemmo-dump" / "dump.zip") as z:
@@ -138,6 +146,8 @@ def main(rom):
     known, types, strong = as_in_game(out, {m for k, m in moves.items() if k <= 559}, {a for k, a in abilities.items() if k <= 164})
     ref = {"species": out, "move_types": types, "strong": strong, "moves": sorted({m for k, m in moves.items() if k <= 559}),
            "abilities": known}
+    with zipfile.ZipFile(SRC / "pokemmo-dump" / "dump.zip") as z:
+        ref.update(game_ids(json.loads(z.read("info/monsters.json")), json.loads(z.read("info/skills.json")), ref["moves"], known))
     (ROOT / "data" / "reference.json").write_text(json.dumps(ref, ensure_ascii=False, separators=(",", ":")))
     print(len(out), "species")
     # The ROM and the community list are independent, so disagreements are worth seeing.

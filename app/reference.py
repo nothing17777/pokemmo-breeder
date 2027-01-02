@@ -114,6 +114,7 @@ class Reference:
         self.by_id = {s["id"]: s for s in raw["species"]}
         self.move_types, self.strong = raw["move_types"], raw["strong"]
         self.moves, self.abilities = raw["moves"], raw["abilities"]
+        self.move_ids, self.ability_ids = ({int(k): n for k, n in raw[part].items()} for part in ("move_ids", "ability_ids"))      # the game's own numbers
         self.lines = {}
         for s in raw["species"]:
             self.lines.setdefault(self.line(s["name"]), []).append(s)

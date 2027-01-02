@@ -440,6 +440,7 @@ window.WORDS = {
   "Open PokeMMO so I can find it": "Abra o PokeMMO para eu encontrar",
   "Leave the game running and come back here.": "Deixe o jogo aberto e volte aqui.",
   "Reading the game's export…": "Lendo a exportação do jogo…",
+  "That file has {0} Pokémon in it, but this app couldn't read any of them. Please report it and send the file along.": "Esse arquivo tem {0} Pokémon, mas este aplicativo não conseguiu ler nenhum. Avise-nos e envie o arquivo junto.",
   "There are no Pokémon in that file.": "Não há nenhum Pokémon nesse arquivo.",
   "Whose Pokémon are these?": "De quem são estes Pokémon?",
   "You chose {0}, but {1} of these {2} are in {3}'s list.": "Você escolheu {0}, mas {1} destes {2} estão na lista de {3}.",

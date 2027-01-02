@@ -13,6 +13,7 @@ import zipfile
 from . import game
 from .reference import ALIASES, NATURES, key
 
+FIRST_NATURE = 180000         # the game's number for Hardy; the others follow in the usual order
 MOST = 200 * 1024 * 1024       # bytes; a real one is about 1.5 MB
 HELP = "In the game, open Settings, Utilities, Dump Moddable Resources and press Run Utility. Tick Possessed Pokémon, press Yes, then use the dump.zip it makes."
 WHERE = ("dump/resources/dump.zip", "dump/dump.zip")        # inside PokeMMO's own folder; only this one file is read
@@ -77,22 +78,27 @@ def read(path, ref):
     species, moves = {key(n): n for n in ref.species}, {key(n): n for n in ref.moves}
     moves.update(ALIASES)
     abilities = {key(n): n for n in ref.abilities}
-    found, skipped = {}, []
+    by_id, natures = {i: s["name"] for i, s in ref.by_id.items()}, {FIRST_NATURE + i: n for i, n in enumerate(NATURES)}
+    # The names are in the language of the player's game, the numbers never change. So the number comes first.
+    pick = lambda numbers, number, names, name: numbers.get(number) or names[key(name)]
+    found, skipped, unread = {}, [], set()
     for m in lists(load(path)):
         uid = str(m.get("object_id") or "")
-        if uid and uid in found:
+        if uid and (uid in found or uid in unread):
             continue
         try:
             six = lambda k: [int(v) for v in m[k].split("/")]
-            name = species[key(m["species_name"])]
-            known = [moves[key(x["move_name"])] for x in m["moves"]]
-            if m["nature_name"] not in NATURES or len(six("ivs")) != 6 or len(six("evs")) != 6:
+            name = pick(by_id, m.get("species_id"), species, m["species_name"])
+            known = [pick(ref.move_ids, x.get("move_id"), moves, x["move_name"]) for x in m["moves"]]
+            nature = natures.get(m.get("nature_string_id")) or m["nature_name"]
+            if nature not in NATURES or len(six("ivs")) != 6 or len(six("evs")) != 6:
                 raise ValueError
             found[uid or len(found)] = {
-                "species": name, "level": int(m["level"]), "gender": {0: "M", 1: "F"}.get(m["gender"], "N"), "nature": m["nature_name"],
-                "ability": abilities.get(key(m["ability_name"])), "hidden": bool(m["hidden_ability"]), "ivs": six("ivs"), "evs": six("evs"),
+                "species": name, "level": int(m["level"]), "gender": {0: "M", 1: "F"}.get(m["gender"], "N"), "nature": nature,
+                "ability": ref.ability_ids.get(m.get("ability_id")) or abilities.get(key(m["ability_name"])), "hidden": bool(m["hidden_ability"]), "ivs": six("ivs"), "evs": six("evs"),
                 "moves": known, "shiny": bool(m["shiny"] or m.get("secret_shiny")), "alpha": bool(m["alpha"]), "ot": m.get("ot") or None, "uid": uid or None}
         except (KeyError, ValueError, TypeError, AttributeError):
             skipped.append(str(m.get("species_name") or "unnamed"))
+            unread.add(uid)
     names = collections.Counter(d["ot"] for d in found.values() if d["ot"])
     return {"found": list(found.values()), "skipped": skipped, "names": names.most_common(12)}
