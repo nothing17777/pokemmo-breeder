@@ -15,7 +15,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from . import pictures, places, server, sync
+from . import pictures, places, server, sync, update
 from .store import Store
 
 PORTS = range(8427, 8437)       # the first free one; the same one each time keeps the window's settings
@@ -71,8 +71,10 @@ def windows():
         _, url = start(places.DB)
     exe = edge()
     if exe:         # its own profile folder keeps this process alive until the window is closed
-        subprocess.run([exe, "--app=" + url, "--user-data-dir=" + str(places.HOME / "window"), "--window-size=1180,860",
+        window = subprocess.Popen([exe, "--app=" + url, "--user-data-dir=" + str(places.HOME / "window"), "--window-size=1180,860",
                         "--no-first-run", "--no-default-browser-check", "--disable-background-mode"])
+        update.QUIT = lambda: (window.terminate(), os._exit(0))
+        window.wait()
     else:
         import ctypes
         import webbrowser
@@ -108,7 +110,7 @@ def check():
             reader = "missing" if not server.screenshot.tool().exists() else "included"
         web.shutdown()
         web.server_close()
-    print("OK: page, %d languages, saving, planning and search work. Reader: %s." % (len(codes), reader))
+    print("OK: version %s, page, %d languages, saving, planning and search work. Reader: %s." % (places.VERSION or "not set", len(codes), reader))
 
 
 def main():

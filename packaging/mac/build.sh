@@ -8,7 +8,7 @@ APP="dist/PokeMMO Breeder.app"; RES="$APP/Contents/Resources"
 mkdir -p build dist
 rm -rf "$APP" dist/engine
 swiftc -O -target "$ARCH-apple-macos13.0" app/ocr.swift -o build/ocr
-"$PYTHON" -m PyInstaller --noconfirm --log-level WARN --distpath dist --workpath build/pyinstaller packaging/breeder.spec
+BREEDER_VERSION="$VERSION" "$PYTHON" -m PyInstaller --noconfirm --log-level WARN --distpath dist --workpath build/pyinstaller packaging/breeder.spec
 mkdir -p "$APP/Contents/MacOS" "$RES"
 swiftc -O -target "$ARCH-apple-macos13.0" packaging/mac/Breeder.swift -o "$APP/Contents/MacOS/Breeder"
 mv dist/engine "$RES/engine"

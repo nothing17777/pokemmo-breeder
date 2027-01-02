@@ -37,11 +37,17 @@ Name: "{autoprograms}\PokeMMO Breeder"; Filename: "{app}\Breeder.exe"
 Name: "{autodesktop}\PokeMMO Breeder"; Filename: "{app}\Breeder.exe"; Tasks: desktopicon
 [Run]
 Filename: "{app}\Breeder.exe"; Description: "Open PokeMMO Breeder"; Flags: nowait postinstall skipifsilent
+; After an update the app started itself (app/update.py), it opens again.
+Filename: "{app}\Breeder.exe"; Flags: nowait; Check: Reopen
 [Messages]
 WizardSelectTasks=Install PokeMMO Breeder
 SelectTasksDesc=It takes a few seconds.
 SelectTasksLabel2=Press Install to put PokeMMO Breeder on your computer.
 [Code]
+function Reopen: Boolean;
+begin
+  Result := ExpandConstant('{param:REOPEN|0}') = '1';
+end;
 // There's no page after the first one, so its button installs right away.
 procedure CurPageChanged(CurPageID: Integer);
 begin

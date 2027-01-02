@@ -20,7 +20,7 @@ Go to **Releases** on the right of this page and download the file for your comp
 
 It runs fine on an ordinary computer. With 2,556 Pokémon the app itself used about 120 MB of memory, and up to about 290 MB for the few seconds a full search takes (measured on a Mac; the window adds some more). 8 GB of RAM should be plenty.
 
-Nothing else to install. There's no account and nothing is uploaded: your list stays on your computer.
+Nothing else to install. There's no account and nothing is uploaded: your list stays on your computer. Once a day the installed app asks GitHub for the newest version's number, so it can tell you when there's an update. **Update now** downloads it from GitHub, checks it, and opens the new version, with your list kept.
 
 **To add your Pokémon:**
 
@@ -41,6 +41,7 @@ It finds PokeMMO wherever it's installed. If it can't, leave the game open and t
 - **What can I breed?** The best IVs each family can reach with what you own. Each card is the cheapest way found, however many breeds it takes. Each row stands alone: breeding one uses up Pokémon another might need. Takes about 10 seconds after your list changes.
   Pick physical or special attackers (the attack they don't use is left out, Speed is always in), or raiders (30 or 31 in two stats plus a fitting nature). A fully grown Pokémon counts as an attacker if that base stat is 80 or more and within 10% of its other attack; Huge Power and Pure Power count double.
 - **Alpha:** the same search using only Alphas, because an egg is an Alpha only if both parents are (Ditto too).
+- **Costume:** the same search for your Pokémon with an event costume. One parent in every step wears it, so the baby keeps it. Everywhere else they're left alone, so you never breed a costume away by accident.
 - **Shiny, Hunt a new shiny:** pick a Pokémon and see about how many eggs your boxes can make, which pairs to start with, the chance so far, and how many Dittos, how much money and how many hours a goal takes. It counts your eggs too.
 - **Shiny, Breed my shinies:** which of your shinies can breed together, what to hold and the IVs to expect, and what to look for when one has no partner. **Plan a breed** also has a Shiny button that uses only shinies.
 - **Raids (experimental):** guides for raid bosses, matched to your own Pokémon, and which of them need the least training to be ready.

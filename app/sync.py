@@ -76,7 +76,7 @@ def compare(ref, account, found, unread, accounts, pokemon):
             continue
         seen.add(p["id"])
         moves = lambda m: sorted(m["moves"])
-        differs = any((p[k] or None) != (d[k] or None) for k in ("species", "level", "ability", "nature", "gender", "ivs", "ot", "uid", "hidden", "shiny", "alpha")) or moves(p) != moves(d) or (p["evs"] or [0] * 6) != d["evs"]
+        differs = any((p[k] or None) != (d[k] or None) for k in ("species", "level", "ability", "nature", "gender", "ivs", "ot", "uid", "hidden", "shiny", "alpha", "costume")) or moves(p) != moves(d) or (p["evs"] or [0] * 6) != d["evs"]
         moved = p["account_id"] != account
         if not (differs or moved or p["away"]):
             continue

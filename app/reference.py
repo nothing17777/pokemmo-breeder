@@ -126,6 +126,10 @@ class Reference:
             return next(t["id"] for t in self.by_id.values() if t["from"] == s["id"])
         return s["base"]
 
+    def costume(self, line):
+        """The costume this family can wear, e.g. "Pirate", or None. All of a family have the same one."""
+        return self.by_id[line].get("costume")
+
     def breedable(self, line):
         return [s for s in self.lines[line] if s["breeds"]]
 

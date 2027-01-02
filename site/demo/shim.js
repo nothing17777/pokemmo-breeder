@@ -19,7 +19,7 @@
   const ready = (d, path, b) => {
     if (changed) return;
     if (path === "state") return d.state;
-    if (b?.shiny || b?.accounts?.length || b?.use_alpha || b?.use_raid) return;
+    if (b?.shiny || b?.costume || b?.accounts?.length || b?.use_alpha || b?.use_raid) return;
     if (path === "sweep" && b.minimum === 31) return d.sweeps[b.role + "|" + b.alpha];
     if (path === "plan" && !b.moves.length && !b.ability && !b.gender) return d.plans[[b.species, b.nature, b.alpha, ...["hp", "atk", "def", "spa", "spd", "spe"].map(s => b.ivs[s] || "")].join("|")];
   };

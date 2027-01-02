@@ -21,11 +21,11 @@ def start(db, found, mine=False):
     return object.__new__(server.App)
 
 
-def look(mons, prices, minimum, most, seconds=9, role=None):
+def look(mons, prices, minimum, most, seconds=9, role=None, costume=False):
     """A browser can't start helper processes, so this makes one try instead of four."""
-    key = overview.signature(mons, prices, minimum, most, role)
+    key = overview.signature(mons, prices, minimum, most, role, costume)
     if key not in overview._cache:
-        rows = Planner(server.REF, mons, prices, None).sweep(minimum, most, seconds, 7, **overview.ROLES[role])
+        rows = Planner(server.REF, mons, prices, None).sweep(minimum, most, seconds, 7, costume=costume, **overview.ROLES[role])
         overview._cache[key] = sorted(json.loads(json.dumps(rows)), key=lambda r: (-(r["count"] > r["have"]), -r["count"], r["steps"], r["line"]))
     return overview._cache[key]
 

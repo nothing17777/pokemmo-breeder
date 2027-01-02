@@ -9,15 +9,30 @@ ROOT="$PWD"; MINE="$ROOT/build/mine"; NEW="$MINE/dist/PokeMMO Breeder.app"; APP=
 LIST="$HOME/Library/Application Support/PokeMMO Breeder/my-pokemon.db"
 case "${1:-}" in
 build)
+    V="$(git tag --sort=-v:refname | sed -n "1s/^v//p")"        # the newest release, so it only mentions newer ones
     rm -rf "$MINE"; mkdir -p "$MINE/logs"
     rsync -a --exclude .git --exclude .claude --exclude /build --exclude /dist --exclude /data/source --exclude "*.db*" --exclude __pycache__ ./ "$MINE/"
     cd "$MINE"
     PYTHON="${PYTHON:-$ROOT/build/venv/bin/python}"; export PYTHON
+    if [ -f data/mine/raids.json ]; then        # my own raid teams: only in this copy, never in a release
+        BREEDER_RAIDS="$MINE/build/raids.json"; export BREEDER_RAIDS; mkdir -p build
+        "$PYTHON" - "$BREEDER_RAIDS" <<'PY'
+import json, sys
+from pathlib import Path
+all_, mine = (json.loads(Path(f).read_text(encoding="utf-8")) for f in ("data/raids.json", "data/mine/raids.json"))
+key = lambda r: (r["name"], r["stars"], r["strategy"])
+own = {key(r): r for r in mine}
+raids = [own.pop(key(r), r) for r in all_["raids"]]
+for r in own.values():                          # one that isn't published comes before the others of its raid
+    raids.insert(next((i for i, x in enumerate(raids) if key(x)[:2] == key(r)[:2]), len(raids)), r)
+Path(sys.argv[1]).write_text(json.dumps({**all_, "raids": raids}, ensure_ascii=False), encoding="utf-8")
+PY
+    fi
     for t in tests/test_*.py; do
         n="$(basename "$t" .py)"
         ( "$PYTHON" -m unittest "tests.$n" > "logs/$n" 2>&1 || touch "logs/$n.failed"; echo "$n: $(grep '^Ran' "logs/$n" || true) $(tail -1 "logs/$n")" ) &
     done
-    ( packaging/mac/build.sh 2.0 > logs/build 2>&1 || touch logs/build.failed ) &       # at the same time as the tests
+    ( packaging/mac/build.sh "$V" > logs/build 2>&1 || touch logs/build.failed ) &       # at the same time as the tests
     wait
     if ls logs | grep -q failed; then tail -n 20 logs/build; echo "Not ready to install:" logs/*.failed; exit 1; fi
     touch ready; echo "All tests passed and the app is built." ;;

@@ -63,6 +63,37 @@ jobs:
           $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
           [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
           $i.Save("$pwd/windows-window.png")
+      # Calls itself 0.0.1, presses Update now and lets the newest release replace it. Then this build's installer, the way the app runs it.
+      - name: Let the installed app update itself
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\PokeMMO Breeder"; $v = "$app\_internal\version.txt"; $home_ = 'http://127.0.0.1:8427'
+          function Close-App { Get-Process Breeder, breeder-worker, msedge -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3 }
+          function Wait-App { foreach ($i in 1..60) { try { return Invoke-RestMethod "$home_/api/state" } catch { Start-Sleep 1 } }; throw "The app didn't open" }
+          Close-App
+          Set-Content $v '0.0.1' -NoNewline
+          Start-Process "$app\Breeder.exe"
+          $s = Wait-App
+          if ($s.version -ne '0.0.1' -or -not $s.can_update) { throw "It can't update itself: $($s.version) $($s.can_update)" }
+          Invoke-RestMethod "$home_/api/update" -Method Post -ContentType 'application/json' -Body '{}' | Out-Null
+          $failed = $false
+          foreach ($i in 1..180) {
+            try { $u = Invoke-RestMethod "$home_/api/update"; if ($u.state -eq 'error') { $failed = $true; break } } catch { }
+            if (-not (Test-Path $v) -or (Get-Content $v -Raw) -ne '0.0.1') { break }
+            Start-Sleep 1
+          }
+          if ($failed) { Write-Output "::warning::Couldn't try the update: $($u.error)" }          # GitHub limits how often its machines can ask
+          else {
+            if ($i -ge 180) { throw "The update didn't go in" }
+            foreach ($i in 1..60) { if (-not (Get-Process PokeMMO-Breeder-Windows* -ErrorAction SilentlyContinue)) { break }; Start-Sleep 1 }
+            & "$app\breeder-worker.exe" --check
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Write-Output "Updated itself in place."
+          }
+          Close-App
+          Start-Process dist/PokeMMO-Breeder-Windows.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/FORCECLOSEAPPLICATIONS', '/REOPEN=1'
+          Start-Sleep 5
+          Write-Output "Opened again by the installer, version $((Wait-App).version)"
+          Close-App
       # GitHub's machines run Windows Server, which leaves these out. Windows 10 and 11 have them.
       - name: Read the sample recording with the installed app's scanner
         run: |

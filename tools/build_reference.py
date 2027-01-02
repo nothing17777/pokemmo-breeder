@@ -59,6 +59,20 @@ def game_ids(game, skills, moves, abilities):
             "ability_ids": {a["id"]: names[key(a["name"])] for g in game for a in g["abilities"] if key(a["name"]) in names}}
 
 
+# What PokeMMO's event costumes are called, by the family that has them. Its files flag them but leave out the name.
+COSTUMES = {4: "Royal", 52: "Ninja", 143: "Santa", 147: "Winter", 215: "Vampire", 234: "Rudolph", 443: "Pirate", 447: "Pharaoh", 459: "Xmas Tree"}
+
+
+def costumes(out, game):
+    """Mark the species that can wear one. It's always their form number 1. Ones the game hasn't given out yet are left alone."""
+    for s in out:
+        worn = [f for f in next(g for g in game if g["id"] == s["id"]).get("forms") or () if f.get("is_costume") and f.get("is_released")]
+        assert all(f["form_id"] == 1 for f in worn)
+        s.pop("costume", None)
+        if worn:
+            s["costume"] = COSTUMES[143 if s["id"] == 446 else s["base"]]
+
+
 def as_in_game(out, moves, abilities):
     """Replace the Gen 5 moves and abilities with what the PokeMMO client says."""
     with zipfile.ZipFile(SRC / "pokemmo-dump" / "dump.zip") as z:
@@ -147,6 +161,7 @@ def main(rom):
     ref = {"species": out, "move_types": types, "strong": strong, "moves": sorted({m for k, m in moves.items() if k <= 559}),
            "abilities": known}
     with zipfile.ZipFile(SRC / "pokemmo-dump" / "dump.zip") as z:
+        costumes(out, json.loads(z.read("info/monsters.json")))
         ref.update(game_ids(json.loads(z.read("info/monsters.json")), json.loads(z.read("info/skills.json")), ref["moves"], known))
     (ROOT / "data" / "reference.json").write_text(json.dumps(ref, ensure_ascii=False, separators=(",", ":")))
     print(len(out), "species")

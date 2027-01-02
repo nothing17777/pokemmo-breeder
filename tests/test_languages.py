@@ -27,7 +27,7 @@ def screen_texts():
 def planner_texts():
     """Whole sentences in the parts of the app that answer the screen, with %s turned into {0}, {1}..."""
     out = set()
-    for name in ("planner", "store", "hunt", "shiny", "export", "sync"):
+    for name in ("planner", "store", "hunt", "shiny", "export", "sync", "update"):
         tree = ast.parse((ROOT / "app" / (name + ".py")).read_text(encoding="utf-8"))
         notes = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef)) and isinstance(n.body[0], ast.Expr)}
         for n in ast.walk(tree):

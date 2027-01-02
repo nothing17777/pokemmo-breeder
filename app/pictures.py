@@ -4,7 +4,8 @@
 
 Reads the file PokeMMO already uses on this computer and never changes it.
 Writes web/pokemon/<number>.png and colours.json (each one's main hue and
-saturation), and item-<name>.png for the held items raids use. Nothing is downloaded.
+saturation), item-<name>.png for the held items raids use, and <number>-costume.png
+for those with an event costume. Nothing is downloaded.
 """
 import colorsys
 import json
@@ -19,14 +20,16 @@ from pathlib import Path
 from .game import folders
 from .places import PICTURES as OUT
 
+COSTUMED = (4, 5, 6, 52, 53, 143, 147, 148, 149, 215, 234, 443, 444, 445, 446, 447, 448, 459, 460, 461)      # the ones with an event costume
+
 SPRITES = (0, 0, 4)              # a/0/0/4: 20 files for every Pokemon
 ICONS = (0, 2, 5)                # a/0/2/5: item icons. Below, which file is the drawing and which its colours
 ITEMS = {"White Herb": (252, 253), "Choice Band": (263, 264), "Choice Scarf": (512, 513), "Choice Specs": (520, 521), "Life Orb": (498, 499),
          "Focus Sash": (659, 660), "Expert Belt": (496, 497), "Light Clay": (611, 612), "Flame Orb": (504, 505), "Toxic Orb": (502, 503), "Black Sludge": (510, 511), "Wide Lens": (490, 491),
          "Iron Ball": (613, 614), "Charcoal": (320, 321), "Mystic Water": (308, 309), "Poison Barb": (312, 313), "Leftovers": (291, 292),
-         "Rocky Helmet": (918, 919), "Chesto Berry": (166, 167),
+         "Rocky Helmet": (918, 919), "Eviolite": (914, 915), "Eject Button": (932, 933), "Chesto Berry": (166, 167),
          "Lum Berry": (180, 181), "Sitrus Berry": (182, 183), "Figy Berry": (184, 185), "Mago Berry": (188, 189), "Aguav Berry": (190, 191),
-         "Oran Berry": (176, 177), "Iapapa Berry": (192, 193), "Rindo Berry": (560, 561), "Chople Berry": (564, 565),
+         "Oran Berry": (176, 177), "Iapapa Berry": (192, 193), "Rindo Berry": (560, 561), "Yache Berry": (562, 563), "Chople Berry": (564, 565),
          "Charti Berry": (576, 577), "Kasib Berry": (578, 579), "Jaboca Berry": (592, 593), "Rowap Berry": (594, 595), "Mental Herb": (252, 262),
          "Muscle Band": (492, 493), "Wise Glasses": (494, 495), "Silver Powder": (267, 268), "Metal Coat": (289, 290), "Soft Sand": (297, 298), "Hard Stone": (299, 300), "Miracle Seed": (301, 302),
          "Black Glasses": (303, 304), "Black Belt": (305, 304), "Magnet": (306, 307), "Sharp Beak": (310, 311), "Never-Melt Ice": (314, 315),
@@ -35,7 +38,7 @@ ITEMS = {"White Herb": (252, 253), "Choice Band": (263, 264), "Choice Scarf": (5
                                                                 "Insect", "Stone", "Spooky", "Draco", "Dread", "Iron"))},
          **{t + " Gem": (934, 935 + i) for i, t in enumerate(("Fire", "Water", "Electric", "Grass", "Ice", "Fighting", "Poison", "Ground", "Flying",
                                                               "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel", "Normal"))}}
-OWN_ITEMS = {"Assault Gear": 1423, "Covert Mantle": 1508, "Loaded Dice": 1509, "Safety Goggles": 1510, "Type Policy": 1511}      # PokeMMO's own, in its resources.zip
+OWN_ITEMS = {"Assault Gear": 1423, "Pure Amulet": 1507, "Covert Mantle": 1508, "Loaded Dice": 1509, "Safety Goggles": 1510, "Type Policy": 1511}      # PokeMMO's own, in its resources.zip
 icon_file = lambda name: OUT / ("item-%s.png" % name.lower().replace(" ", "-"))
 u16 = lambda b, o: struct.unpack_from("<H", b, o)[0]
 u32 = lambda b, o: struct.unpack_from("<I", b, o)[0]
@@ -139,13 +142,14 @@ def png(grid):
 
 def trim(grid):
     """Cut the empty border, on a square canvas that enlarges cleanly. The feet stay on the bottom edge."""
-    ys = [y for y in range(96) if any(p[3] for p in grid[y])]
-    xs = [x for x in range(96) if any(grid[y][x][3] for y in ys)]
+    high, wide = len(grid), len(grid[0])
+    ys = [y for y in range(high) if any(p[3] for p in grid[y])]
+    xs = [x for x in range(wide) if any(grid[y][x][3] for y in ys)]
     w, h = xs[-1] - xs[0] + 1, ys[-1] - ys[0] + 1
-    side = next(s for s in (48, 72, 96) if s >= max(w, h))
+    side = next(s for s in (48, 72, 96, 128, 192) if s >= max(w, h))
     left, none = xs[0] - (side - w) // 2, b"\0\0\0\0"
     top = ys[-1] + 1 - side
-    return [[grid[y][x] if 0 <= x < 96 and 0 <= y < 96 else none for x in range(left, left + side)] for y in range(top, top + side)]
+    return [[grid[y][x] if 0 <= x < wide and 0 <= y < high else none for x in range(left, left + side)] for y in range(top, top + side)]
 
 
 def colour(grid):
@@ -172,11 +176,149 @@ def icon(tiles, palette):
     return [row[xs[0]:xs[-1] + 1] for row in grid[ys[0]:ys[-1] + 1]]
 
 
+# How big a piece is, by its shape and size numbers.
+PIECE = {(0, 0): (8, 8), (0, 1): (16, 16), (0, 2): (32, 32), (0, 3): (64, 64), (1, 0): (16, 8), (1, 1): (32, 8), (1, 2): (32, 16), (1, 3): (64, 32),
+         (2, 0): (8, 16), (2, 1): (8, 32), (2, 2): (16, 32), (2, 3): (32, 64)}
+paint = lambda colours, i: bytes([(u16(colours, 2 * i) >> s & 31) * 255 // 31 for s in (0, 5, 10)] + [255])
+
+
+def body(files, n, shiny):
+    """The parts a Pokemon moves in battle, as they stand when it starts -> [(which drawing, {(x, y): colour})], front one first.
+    0, 0 is the ground under it."""
+    sheet, cells, moves, pose = (lz11(files[20 * n + k]) for k in (2, 4, 5, 6))
+    sheet, cells, moves, pose = block(sheet or lz11(files[20 * n + 3]), b"RAHC"), block(cells, b"KBEC"), block(moves, b"KNBA"), block(pose, b"KBCM")
+    data, wide, colours = sheet[8 + u32(sheet, 28):], u16(sheet, 10), block(lz11(files[20 * n + 18 + shiny]), b"TTLP")
+    colours = colours[8 + u32(colours, 20):]
+    table, step = 8 + u32(cells, 12), 16 if u16(cells, 10) & 1 else 8
+    pieces = table + u16(cells, 8) * step
+    first, out = 8 + u32(pose, 12), []
+    for e in range(u16(pose, first)):
+        move, x, y = struct.unpack_from("<Hhh", pose, 8 + u32(pose, 16) + u32(pose, first + 4) + 8 * e)
+        row = 8 + u32(moves, 12) + 16 * move
+        at = 8 + u32(moves, 20) + u32(moves, 8 + u32(moves, 16) + u32(moves, row + 12))
+        cell, kind = u16(moves, at), u16(moves, row + 4)
+        if kind:          # moved as well. None of these start turned or resized
+            dx, dy = struct.unpack_from("<hh", moves, at + (12 if kind == 1 else 4))
+            x, y = x + dx, y + dy
+        part = {}
+        for k in reversed(range(u16(cells, table + step * cell))):
+            a, b, tile = struct.unpack_from("<3H", cells, pieces + u32(cells, table + step * cell + 4) + 6 * k)
+            w, h = PIECE[a >> 14, b >> 14]
+            left, top = (b & 511) - (512 if b & 256 else 0), (a & 255) - (256 if a & 128 else 0)
+            if a & 0x300 == 0x300:        # room to turn around in: twice the size, with the drawing in the middle
+                left, top = left + w // 2, top + h // 2
+            tile &= 1023
+            for py in range(h):
+                for px in range(w):
+                    i = (tile // wide * 8 + py) * wide * 8 + tile % wide * 8 + px
+                    v = data[i // 2] >> 4 * (i & 1) & 15 if i // 2 < len(data) else 0
+                    if v:
+                        part[x + left + (w - 1 - px if not a & 256 and b & 0x1000 else px), y + top + (h - 1 - py if not a & 256 and b & 0x2000 else py)] = paint(colours, v)
+        out.append((cell, part))
+    return out
+
+
+def garment(d, at=None):
+    """One piece of clothing -> (where it is when the battle starts, {(x, y): colour}). A drawing for another moment borrows the place."""
+    pal, _, tiles, size, cells, _, spots, n = struct.unpack_from("<8I", d, 8)
+    _, wide, bits = struct.unpack_from("<hHH", d, 40)
+    at, part = at or struct.unpack_from("<2f", d, spots), {}
+    for k in range(u16(d, cells)):
+        left, top, w, h, tile = struct.unpack_from("<hhHHH", d, cells + 2 + 10 * k)
+        for py in range(h):
+            for px in range(w):
+                i = (tile + py // 8 * wide + px // 8) * 64 + py % 8 * 8 + px % 8
+                j = tiles + i * bits // 8
+                v = 0 if j >= tiles + size else d[j] if bits == 8 else d[j] >> 4 * (i & 1) & 15
+                if v:
+                    part[int(at[0]) + left + px, int(at[1]) + top + py] = paint(d[pal:], v)
+    return at, part
+
+
+def wardrobe(d):
+    """A .costume file, seen from the front -> (parts of the Pokemon it covers up, [{normal or shiny: (part it's on, depth, drawing, {part's drawing: other drawing})}])."""
+    at = 4
+
+    def take(f):
+        nonlocal at
+        v = struct.unpack_from("<" + f, d, at)
+        at += struct.calcsize("<" + f)
+        return v[0] if len(v) == 1 else v
+
+    def raw(n):
+        nonlocal at
+        at += n
+        return bytes(d[at - n:at])
+    version, _, _ = take("3I")
+    looks = [raw(take("H")).decode() for _ in range(take("I"))]
+    take("B")
+    hidden = [take("I") for _ in range(take("I"))]
+    if version > 4:
+        raw(4 * take("I"))
+    take("I")
+    pieces = []
+    for _ in range(take("I")):
+        raw(take("H"))
+        piece = {}
+        for _ in range(take("I")):
+            look, on, _, _, _, _, _, depth, _, size = take("Iiii4fiI")
+            main, others = raw(size), {}
+            for _ in range(take("I")):
+                cell, _, size = take("IiI")
+                others[cell] = raw(size)
+            piece[looks[look]] = on, depth, main, others
+        pieces.append(piece)
+    return hidden, pieces
+
+
+def dressed(files, n, costume, shiny):
+    """-> the Pokemon in its costume, as rows of pixels."""
+    hidden, pieces = wardrobe(costume)
+    parts = body(files, n, shiny)
+    layers = [(i + .5, 0, part) for i, (_, part) in enumerate(parts) if i not in hidden]
+    for k, piece in enumerate(pieces):
+        on, depth, main, others = piece.get("shiny:true" if shiny else "") or piece[""]
+        at, part = garment(main)
+        if 0 <= on < len(parts) and parts[on][0] in others:
+            _, part = garment(others[parts[on][0]], at)
+        if at[0] < 1000:          # further out is the game's way to say not yet
+            layers.append((depth, -k, part))
+    whole = {}
+    for _, _, part in sorted(layers, key=lambda l: (-l[0], l[1])):        # the furthest back first
+        whole.update(part)
+    return [[whole.get((x, y), b"\0\0\0\0") for x in range(-96, 96)] for y in range(-144, 48)]
+
+
+def resources(rom):
+    """PokeMMO's own drawings."""
+    return next((f for d in (Path(rom).parent.parent, *folders()) for f in [d / "data/resources.zip"] if f.exists()), None)
+
+
+def costumes(rom=None):
+    rom = rom or find()
+    own = resources(rom)
+    if not own:
+        return
+    files = unpack(file_at(memoryview(Path(rom).read_bytes()), SPRITES))
+    OUT.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(own) as z:
+        for name in z.namelist():
+            m = re.fullmatch(r"costumes/\d+-(\d+)\.costume", name)
+            if m and int(m[1]) in COSTUMED:
+                try:
+                    both = [png(trim(dressed(files, int(m[1]), z.read(name), shiny))) for shiny in (0, 1)]
+                except Exception as e:          # the game changed how it keeps this one. The normal picture is shown instead
+                    print("no costume picture:", name, repr(e), file=sys.stderr)
+                    continue
+                for data, end in zip(both, ("", "-shiny")):
+                    (OUT / ("%s-costume%s.png" % (m[1], end))).write_bytes(data)
+
+
 def items(rom=None):
     rom = Path(rom or find())
     files = unpack(file_at(memoryview(rom.read_bytes()), ICONS))
     OUT.mkdir(parents=True, exist_ok=True)
-    own = next((f for d in (rom.parent.parent, *folders()) for f in [d / "data/resources.zip"] if f.exists()), None)
+    own = resources(rom)
     if own:
         with zipfile.ZipFile(own) as z:
             for name, n in OWN_ITEMS.items():
@@ -237,6 +379,8 @@ def once():
             make()
         if not all(icon_file(name).exists() for name in (*ITEMS, *OWN_ITEMS)) and find():
             items()
+        if not all((OUT / ("%d-costume-shiny.png" % n)).exists() for n in COSTUMED) and find():
+            costumes()
     except Exception as e:          # they're only decoration
         print("no pictures:", repr(e), file=sys.stderr)
 
@@ -244,3 +388,4 @@ def once():
 if __name__ == "__main__":
     print("Pictures written to", make(sys.argv[1] if len(sys.argv) > 1 else None))
     items(sys.argv[1] if len(sys.argv) > 1 else None)
+    costumes(sys.argv[1] if len(sys.argv) > 1 else None)

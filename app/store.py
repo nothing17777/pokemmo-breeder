@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS pokemon (
     ivs TEXT NOT NULL, moves TEXT NOT NULL DEFAULT '[]',
     hidden INTEGER NOT NULL DEFAULT 0, shiny INTEGER NOT NULL DEFAULT 0,
     alpha INTEGER NOT NULL DEFAULT 0, keep INTEGER NOT NULL DEFAULT 0,
-    stock INTEGER NOT NULL DEFAULT 0, evs TEXT, raider TEXT, ot TEXT, uid TEXT,
+    stock INTEGER NOT NULL DEFAULT 0, costume INTEGER NOT NULL DEFAULT 0, evs TEXT, raider TEXT, ot TEXT, uid TEXT,
     note TEXT NOT NULL DEFAULT '', added TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -28,10 +28,10 @@ CREATE TABLE IF NOT EXISTS updates (id INTEGER PRIMARY KEY, at REAL NOT NULL, ac
 AWAY = "('bred','gone')"
 UNDO = 20       # updates kept
 FIELDS = ("account_id", "species", "gender", "nature", "ability", "level", "ivs", "moves",
-          "hidden", "shiny", "alpha", "keep", "stock", "note", "evs", "raider", "ot", "uid")
-EXACT = ("species", "gender", "nature", "ability", "level", "ivs", "moves", "hidden", "shiny", "alpha", "evs", "ot", "uid")      # what the game's export knows; the rest is the player's own
+          "hidden", "shiny", "alpha", "keep", "stock", "note", "evs", "raider", "ot", "uid", "costume")
+EXACT = ("species", "gender", "nature", "ability", "level", "ivs", "moves", "hidden", "shiny", "alpha", "evs", "ot", "uid", "costume")      # what the game's export knows; the rest is the player's own
 RAIDER = ("physical", "special", "support", "no")      # the player's own word on raids; None goes by the rule
-FLAGS = ("hidden", "shiny", "alpha", "keep", "stock")      # stock: fine to breed away, even if it fits a raid role
+FLAGS = ("hidden", "shiny", "alpha", "keep", "stock", "costume")      # stock: fine to breed away, even if it fits a raid role
 
 
 class Store:
@@ -55,7 +55,8 @@ class Store:
     def upgrade(c):
         c.executescript(SCHEMA)
         for table, name, kind in (("accounts", "login", "INTEGER"), ("accounts", "ot", "TEXT"), ("pokemon", "stock", "INTEGER NOT NULL DEFAULT 0"),
-                                  ("pokemon", "evs", "TEXT"), ("pokemon", "raider", "TEXT"), ("pokemon", "ot", "TEXT"), ("pokemon", "uid", "TEXT"), ("pokemon", "away", "TEXT")):
+                                  ("pokemon", "evs", "TEXT"), ("pokemon", "raider", "TEXT"), ("pokemon", "ot", "TEXT"), ("pokemon", "uid", "TEXT"), ("pokemon", "away", "TEXT"),
+                                  ("pokemon", "costume", "INTEGER NOT NULL DEFAULT 0")):
             if name not in [r["name"] for r in c.execute("PRAGMA table_info(%s)" % table)]:
                 c.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, name, kind))
 
@@ -159,6 +160,8 @@ class Store:
                    note=str(d.get("note") or "")[:300], evs=json.dumps(evs) if evs else None, raider=d.get("raider") or None,
                    ot=str(d.get("ot") or "").strip()[:40] or None, uid=str(d.get("uid") or "")[:40] or None)
         out.update({f: int(bool(d.get(f))) for f in FLAGS})
+        if not s.get("costume"):        # only these species have one
+            out["costume"] = 0
         if ability and ability == s["hidden"]:
             out["hidden"] = 1
         return out

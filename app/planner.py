@@ -11,6 +11,10 @@ What the game guarantees (from the text of its own breeding screen):
     (developers' changelog, 24 June 2022). A Ditto's doesn't count.
   * Nidoran and Volbeat/Illumise: the gender chosen for the egg decides the
     species (changelog, 17 March 2020), whichever of the two the parent is.
+  * an event costume passes down from the parent of the baby's own family,
+    father or mother. Two parents with costumes can't breed, and neither can
+    one whose baby would be another family (Game Master Enzo on the forum,
+    2 July 2026). So a costume is never multiplied, only kept.
   * both parents are used up, and each holds one item.
 
 A wanted Pokemon is a "need": a set of stats, plus nature, moves and hidden
@@ -77,8 +81,8 @@ class Planner:
         self.ref = ref
         self.prices = dict(DEFAULTS, **(prices or {}))
         self.home = home
-        self.skipped = {}
-        self.pokemon = [p for p in pokemon if self._usable(p)]
+        self.skipped, self.costumed = {}, []
+        self.pokemon = self.plain = [p for p in pokemon if self._usable(p)]
 
     def _usable(self, p):
         why = None
@@ -95,13 +99,16 @@ class Planner:
             why = "can't breed"
         elif s["name"] != "Ditto" and s["male"] is not None and p.get("gender") not in ("M", "F"):
             why = "gender missing"
+        elif p.get("costume"):
+            why = "with a costume"       # only used when the plan is to keep the costume
+            self.costumed.append(p)
         if why:
             self.skipped[why] = self.skipped.get(why, 0) + 1
         return why is None
 
     # ---------------------------------------------------------------- set-up
 
-    def _prepare(self, line, mins, nature, moves, hidden, allow_buy, separate=False):
+    def _prepare(self, line, mins, nature, moves, hidden, allow_buy, costume=False):
         ref = self.ref
         self.stats = [s for s in STATS if s in mins]
         self.mins, self.nature, self.moves, self.allow_buy = mins, nature, moves, allow_buy
@@ -112,8 +119,10 @@ class Planner:
         self.mv_shift = self.k + 1
         self.mv_mask = ((1 << self.m) - 1) << self.mv_shift
         self.ha_bit = 1 << (self.k + 1 + self.m)
-        self.size = self.ha_bit * (2 if hidden else 1)
-        self.hidden = hidden
+        self.cos_bit = self.ha_bit << bool(hidden)
+        self.size = self.cos_bit << bool(costume)
+        self.hidden, self.costume = hidden, costume
+        self.family = (self.ha_bit if hidden else 0) | (self.cos_bit if costume else 0)       # passed down by the family itself only
         self.kinds, self.kind_of = [], {}
 
         def bits(known):
@@ -205,6 +214,8 @@ class Planner:
             got |= bits(p.get("moves") or []) | kd.natural
             if hidden and p.get("hidden") and kd is self.target:
                 got |= self.ha_bit
+            if costume and p.get("costume"):
+                got |= self.cos_bit
             self.has[p["id"]] = got
             kd.owned["N" if kd.male is None else p["gender"]].append(p)
 
@@ -227,6 +238,7 @@ class Planner:
         G = need & (self.nat_bit - 1)
         bits = [1 << i for i in range(self.k) if G >> i & 1]
         ha = need & self.ha_bit if self.hidden else 0
+        cos = need & self.cos_bit if self.costume else 0       # exactly one parent wears it
         P, E = self.prices["power_item"], self.prices["everstone"]
         base = []
         if need & self.nat_bit:
@@ -244,8 +256,8 @@ class Planner:
         mv = need & self.mv_mask
         singles = [1 << i for i in range(self.mv_shift, self.mv_shift + self.m) if mv >> i & 1]
         parts = {0, mv} | set(singles) | {mv ^ s for s in singles}
-        return [(m | part | (0 if other else ha), p | (mv ^ part) | (ha if other else 0), im, ip, c + STEP)
-                for (m, p, im, ip, c), part in product(base, parts) for other in ((False, True) if ha else (False,))]
+        return [(m | part | (0 if other else ha) | (0 if worn else cos), p | (mv ^ part) | (ha if other else 0) | (cos if worn else 0), im, ip, c + STEP)
+                for (m, p, im, ip, c), part in product(base, parts) for other in ((False, True) if ha else (False,)) for worn in ((False, True) if cos else (False,))]
 
     # ------------------------------------------------------------ cost table
 
@@ -277,7 +289,8 @@ class Planner:
             has, sub = self.has[p["id"]], 0
             sub = has = has & (self.size - 1)
             while True:
-                table[sub].append(p)
+                if not self.costume or not has & self.cos_bit or sub & self.cos_bit:        # never as the parent without a costume
+                    table[sub].append(p)
                 if not sub:
                     break
                 sub = (sub - 1) & has
@@ -307,7 +320,7 @@ class Planner:
                     break
 
     def _fill_one(self, kd, s):
-        if self.hidden and s & self.ha_bit and kd is not self.target:
+        if s & self.family and kd is not self.target:
             return False
         eff = s & ~kd.natural
         if eff != s:
@@ -375,7 +388,7 @@ class Planner:
 
     def _estimate(self, kd, g, s, used):
         """Cheapest way to get this need given what is already spoken for."""
-        if self.hidden and s & self.ha_bit and kd is not self.target:
+        if s & self.family and kd is not self.target:
             return INF, None, None
         s &= ~kd.natural
         options = []
@@ -563,17 +576,24 @@ class Planner:
 
     # ---------------------------------------------------------------- public
 
-    def plan(self, species, mins, nature=None, moves=(), ability=None, gender=None, budget=4.0, partial=True):
+    def plan(self, species, mins, nature=None, moves=(), ability=None, gender=None, budget=4.0, partial=True, costume=False):
         ref = self.ref
         t = ref.species.get(species)
         if not t:
             raise PlanError("Unknown Pokémon: %s" % species)
-        if not mins and not nature and not moves and not ability:
+        if not mins and not nature and not moves and not ability and not costume:
             raise PlanError("Pick at least one thing to aim for: an IV, a nature, a move or an ability.")
         line = ref.line(species)
         if not ref.breedable(line) or species == "Ditto":
             raise PlanError("%s can't be bred." % species)
+        if costume and not ref.costume(line):
+            raise PlanError("%s has no costume in PokeMMO." % species)
+        wearing = [p for p in self.costumed if costume and ref.line(p["species"]) == line]
+        self.pokemon = self.plain + wearing
+        skipped = dict(self.skipped, **{"with a costume": len(self.costumed) - len(wearing)})
         notes = []
+        if costume:
+            notes.append("The baby gets the costume from the parent that wears it. Two with costumes can't breed together, so every step has exactly one, and the number you own never grows.")
         later, breed = [], []
         natural, egg = ref.natural(line, upto=species), ref.egg_moves(line)
         for mv in dict.fromkeys(moves):
@@ -616,7 +636,7 @@ class Planner:
         want = gender if gender in genders else "A"
 
         def run(allow_buy):
-            self._prepare(line, mins, nature, breed, hidden, allow_buy)
+            self._prepare(line, mins, nature, breed, hidden, allow_buy, costume)
             return self.size - 1 if nature else (self.size - 1) & ~self.nat_bit
 
         need = run(True)
@@ -629,7 +649,7 @@ class Planner:
         out.update(later=later, notes=notes, partial=None, gap=gap)
         if out["buys"] and partial:
             out["partial"] = self._best_owned(run, want, species)
-        out["skipped"] = self.skipped
+        out["skipped"] = {k: n for k, n in skipped.items() if n}
         return out
 
     def _best_owned(self, run, want, species):
@@ -637,9 +657,10 @@ class Planner:
         self._fill()
         subs, s = [], full
         while s:
-            subs.append(s)
+            if not self.costume or s & self.cos_bit and s != self.cos_bit:
+                subs.append(s)
             s = (s - 1) & full
-        weight = lambda x: bin(x).count("1") + 0.5 * bool(x & self.nat_bit) + 0.5 * bool(x & (self.mv_mask | self.ha_bit))
+        weight = lambda x: bin(x).count("1") + 0.5 * bool(x & self.nat_bit) + 0.5 * bool(x & (self.mv_mask | self.family))
         subs.sort(key=lambda x: (-weight(x), self.target.cost[want][x]))
         start = time.time()
         for s in subs:
@@ -652,22 +673,37 @@ class Planner:
                 break
         return None
 
-    def sweep(self, minimum=31, most=10, budget=5.0, seed=7, want=STATS, must=(), natures=None):
+    def sweep(self, minimum=31, most=10, budget=5.0, seed=7, want=STATS, must=(), natures=None, costume=False):
         """For each owned line, the best spread within `most` breeds and no purchases, as cheaply as can be found.
 
         One pass can miss a plan when two steps want the same Pokemon. So it's repeated with
         the contested ones priced higher, keeping each line's best, until time runs out.
         Only `want` stats count, `must` ones are always included, and so is one of `natures`.
+        With `costume` it's each family you own a costume of, and every baby keeps it.
         """
-        self._prepare(None, {s: minimum for s in want}, natures, [], False, False)
+        mins = {s: minimum for s in want}
+        if not costume:
+            self._prepare(None, mins, natures, [], False, False)
+            rows = self._sweep(most, budget, seed, must, natures)
+        else:
+            rows, lines = [], sorted({self.ref.line(p["species"]) for p in self.costumed})
+            for line in lines:           # one at a time, because a costume only stays within its own family
+                self.pokemon = self.plain + [p for p in self.costumed if self.ref.line(p["species"]) == line]
+                self._prepare(line, mins, natures, [], False, False, True)
+                rows += self._sweep(most, budget / len(lines), seed, must, natures)
+        rows.sort(key=lambda r: (-(r["count"] > r["have"]), -r["count"], r["steps"], r["line"]))
+        return rows
+
+    def _sweep(self, most, budget, seed, must, natures):
+        kinds = [self.target] if self.costume else self.kinds
         size = lambda s: bin(s & (self.nat_bit - 1)).count("1")
         always = sum(1 << self.stats.index(s) for s in must) | (self.nat_bit if natures else 0)
-        goals = [s for s in range(1, 2 * self.nat_bit if natures else self.nat_bit) if s & always == always]
+        goals = [s | (self.cos_bit if self.costume else 0) for s in range(1, 2 * self.nat_bit if natures else self.nat_bit) if s & always == always]
         best, start, rng, bump, contested = {}, time.time(), random.Random(seed), 6_000, {}
         for turn in range(200):
             self._fill()
             clash = {}
-            for kd in self.kinds:
+            for kd in kinds:
                 n, score = best.get(kd, (0, INF, None))[:2]
                 masks = [s for s in goals if kd.breed[s] < INF and size(s) >= n]
                 masks.sort(key=lambda s: (-size(s), kd.breed[s]))
@@ -694,15 +730,14 @@ class Planner:
             self.surcharge = dict(contested) if turn % 2 == 0 and seed == 7 else {
                 p["id"]: contested.get(p["id"], 0) / 2 + rng.random() ** 2 * 40_000 for p in self.pokemon}
         rows = []
-        for kd in self.kinds:
+        for kd in kinds:
             line = next(iter(kd.lines))
-            mons = [p for g in kd.owned.values() for p in g]
+            mons = [p for g in kd.owned.values() for p in g if p.get("costume") or not self.costume]
             n, score, tree = best.get(kd, (0, 0, None))
-            rows.append({"line": self.ref.by_id[line]["name"], "final": self.ref.lines[line][-1]["name"], "owned": len(mons),
+            rows.append({"line": self.ref.by_id[line]["name"], "final": [s for s in self.ref.lines[line] if not s["baby"]][-1]["name"], "owned": len(mons),
                          "have": max(size(self.has[p["id"]]) for p in mons),
                          "count": n, "stats": self._stats(tree["need"]) if tree else [], "steps": self._breeds(tree) if tree else 0, "score": score,
                          "plan": self.describe(tree, None) if tree else None})
-        rows.sort(key=lambda r: (-(r["count"] > r["have"]), -r["count"], r["steps"], r["line"]))
         return rows
 
     def _breeds(self, tree):
@@ -732,7 +767,7 @@ class Planner:
             d = {"how": node["how"], "gender": node["gender"], "stats": self._stats(need),
                  "nature": " / ".join(self.natures) if need & self.nat_bit else None,
                  "moves": [mv for i, mv in enumerate(self.moves) if need >> (self.mv_shift + i) & 1],
-                 "hidden": bool(self.hidden and need & self.ha_bit), "teach": node["teach"]}
+                 "hidden": bool(self.hidden and need & self.ha_bit), "costume": bool(self.costume and need & self.cos_bit), "teach": node["teach"]}
             if node["how"] == "own":
                 p = node["pokemon"]
                 s = self.ref.species[p["species"]]
@@ -810,7 +845,7 @@ class Planner:
         fees = sum(s["fee"] for s in steps)
         return {"tree": root, "breeds": len(steps), "buys": buys, "trades": trades, "home": home, "items": items,
                 "uses": used, "fees": fees, "stats": root["stats"], "nature": root["nature"],
-                "moves": root["moves"], "hidden": root["hidden"],
+                "moves": root["moves"], "hidden": root["hidden"], "costume": root["costume"],
                 "cost": fees + power * self.prices["power_item"] + stones * self.prices["everstone"]}
 
 
@@ -818,6 +853,16 @@ class Planner:
 
 def can_pair(ref, a, b):
     """-> (problem or None, main parent, other parent)"""
+    problem, main, other = fits(ref, a, b)
+    if not problem and a.get("costume") and b.get("costume"):
+        problem = "Two Pokémon with costumes can't breed together."
+    elif not problem and other.get("costume") and ref.line(other["species"]) != ref.line(main["species"]):
+        problem = "The baby wouldn't be a %s, so it can't get the costume, and the game doesn't allow that." % ref.by_id[ref.line(other["species"])]["name"]
+    return problem, main, other
+
+
+def fits(ref, a, b):
+    """The same, leaving costumes aside."""
     sa, sb = ref.species[a["species"]], ref.species[b["species"]]
     for s in (sa, sb):
         if not s["breeds"]:
@@ -891,6 +936,6 @@ def pair_odds(ref, a, b, item_a=None, item_b=None, mins=None):
     nature = a.get("nature") if item_a == "Everstone" else b.get("nature") if item_b == "Everstone" else None
     return {"problem": None, "baby": " or ".join(babies), "main": main["id"], "nature": nature,
             "egg_moves": sorted(known & ref.egg_moves(line)),
-            "shiny": bool(a.get("shiny")), "hidden": hidden, "alpha": bool(a.get("alpha") and b.get("alpha")),
+            "shiny": bool(a.get("shiny")), "hidden": hidden, "alpha": bool(a.get("alpha") and b.get("alpha")), "costume": bool(a.get("costume") or b.get("costume")),
             "dist": [sorted(([v, round(p, 4)] for v, p in d.items()), reverse=True) for d in dist],
             "success": round(success, 4) if mins else None}

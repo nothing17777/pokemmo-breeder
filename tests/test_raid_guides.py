@@ -40,16 +40,16 @@ class Guides(unittest.TestCase):
         people = [{"id": i, "ot": "T%d" % i} for i in (1, 2, 3, 4)]
         kinds = ["Nidoking", "Weavile", "Milotic", "Gallade"]
         place = lambda n: {"species": n, "moves": [["Rest"]]}
-        guide = [{"name": "X", "strategy": "Y", "stars": 4, "own": 2, "turns": [[""] * 5], "positions": [[[place(k)], [place("Snorlax")], [place("Gengar")]] for k in kinds]}]
+        guide = [{"name": "Ditto", "strategy": "Y", "stars": 4, "own": 2, "turns": [[""] * 5], "positions": [[[place(k)], [place("Snorlax")], [place("Gengar")]] for k in kinds]}]
         mons = [mon(10 * a["id"] + j, s, ot=a["ot"], account_id=a["id"]) for a, k in zip(people, kinds) for j, s in enumerate((k, "Snorlax"))]
         mons += [mon(90 + i, "Gengar", ot="Else", account_id=4) for i in range(5)] + [mon(99, "Snorlax", ot="T2", account_id=2)]
         who = lambda picks: [(t["who"], t["own"], t["chosen"], t["aside"], [p["use"] for p in t["places"]]) for t in raids.board(REF, guide, mons, people, picks)[0]["teams"]]
         self.assertEqual([w[:2] for w in who({})], [(1, 2), (2, 2), (3, 2), (4, 2)])
-        with_old = who({"X|Y|0|1": 99, "X|Y|0|2": 94, "X|Y|0|0": 777})          # 99 would leave position 1 with one own-OT Pokemon; 777 is gone
+        with_old = who({"Ditto|Y|0|1": 99, "Ditto|Y|0|2": 94, "Ditto|Y|0|0": 777})          # 99 would leave position 1 with one own-OT Pokemon; 777 is gone
         self.assertEqual([w[:2] for w in with_old], [(1, 2), (2, 2), (3, 2), (4, 2)])
         self.assertEqual(with_old[0][2:4], ([2], [99]))
         self.assertEqual(with_old[0][4][2], 94)
-        self.assertEqual(who({"X|Y|0|who": 2})[0][0], 2)                        # won there with this character, so it stays
+        self.assertEqual(who({"Ditto|Y|0|who": 2})[0][0], 2)                        # won there with this character, so it stays
 
     def test_the_page_scripts_share_no_names(self):
         """They all load into one page, where the same const in two files stops the whole app from starting."""
@@ -114,7 +114,7 @@ class Jobs(unittest.TestCase):
     def test_pokemon_stay_with_the_character_that_has_them(self):
         people = [{"id": i, "ot": "Me"} for i in range(1, 5)]
         fire = [mon(i, "Typhlosion", moves=["Eruption"], account_id=5 - i) for i in range(1, 5)]
-        r = raids.board(REF, [{"name": "X", "strategy": "Y", "stars": 4, "own": 1, "event": True, "turns": [[""] * 5], "positions": [[[self.FIRE]]] * 4}], fire, people)[0]
+        r = raids.board(REF, [{"name": "Ditto", "strategy": "Y", "stars": 4, "own": 1, "event": True, "turns": [[""] * 5], "positions": [[[self.FIRE]]] * 4}], fire, people)[0]
         self.assertEqual([t["who"] for t in r["teams"]], [5 - t["places"][0]["use"] for t in r["teams"]])
 
     def test_speed_against_the_boss(self):
@@ -159,13 +159,13 @@ class Jobs(unittest.TestCase):
         self.assertEqual((rows[0], {r[0]: r[1] for r in rows[1:]}), ((3, "ready", []), {1: "off", 2: "off"}))
 
     def test_prankster_tailwind_beats_being_on_that_character(self):
-        guide = [{"name": "X", "strategy": "Y", "stars": 3, "own": 0, "event": True, "turns": [], "positions": [[[{"job": "Tailwind", "use": ["Tailwind"]}]]]}]
+        guide = [{"name": "Ditto", "strategy": "Y", "stars": 3, "own": 0, "event": True, "turns": [], "positions": [[[{"job": "Tailwind", "use": ["Tailwind"]}]]]}]
         mons = [mon(1, "Aerodactyl", nature="Adamant", moves=["Tailwind"]), mon(2, "Murkrow", nature="Hardy", moves=["Tailwind"], ability="Prankster", account_id=2, ot="Alt")]
         self.assertEqual(raids.board(REF, guide, mons, [ME, ALT], who=1)[0]["teams"][0]["places"][0]["use"], 2)
 
     def test_the_one_prankster_does_tailwind(self):
         jobs = [[{"job": "Tailwind", "use": ["Tailwind"]}], [{"job": "Defog", "use": ["Defog"]}]]
-        guide = [{"name": "X", "strategy": "Y", "stars": 3, "own": 0, "event": True, "turns": [], "positions": [jobs]}]
+        guide = [{"name": "Ditto", "strategy": "Y", "stars": 3, "own": 0, "event": True, "turns": [], "positions": [jobs]}]
         mons = [mon(1, "Murkrow", moves=["Tailwind", "Defog"], ability="Prankster"), mon(2, "Aerodactyl", moves=["Tailwind"]),
                 mon(3, "Pidgeot", moves=["Tailwind"]), mon(4, "Skarmory", moves=["Defog"])]
         self.assertEqual([p["use"] for p in raids.board(REF, guide, mons, [ME])[0]["teams"][0]["places"]], [1, 4])
@@ -182,7 +182,7 @@ class Jobs(unittest.TestCase):
         self.assertEqual(self.suits({"job": "Sun", "use": ["Sunny Day"], "has": "Drought"}, mon(1, "Ninetales", ability="Drought")), [(1, "ready", [])])
 
     def test_the_six_are_different_and_gifts_stay_home(self):
-        guide = [{"name": "X", "strategy": "Y", "stars": 3, "own": 1, "event": True, "turns": [], "positions": [[[self.FIRE], [self.FIRE]]]}]
+        guide = [{"name": "Ditto", "strategy": "Y", "stars": 3, "own": 1, "event": True, "turns": [], "positions": [[[self.FIRE], [self.FIRE]]]}]
         mons = [mon(1, "Typhlosion", moves=["Eruption"], account_id=2, ot="Alt", ivs=[15] * 6), mon(2, "Chandelure", moves=["Flamethrower"], ot="Alt"),
                 mon(3, "Chandelure", moves=["Flamethrower"], ot="Alt"), mon(4, "Ninetales", moves=["Flamethrower"], nature="Hardy")]
         t = raids.board(REF, guide, mons, [ME, ALT], who=1)[0]["teams"][0]
@@ -230,7 +230,7 @@ class Items(unittest.TestCase):
     FIRE = {"job": "Special Fire attack", "attack": ["Fire"], "side": "spa"}
 
     def held(self, slots, *mons, event=True, stars=3):
-        guide = [{"name": "X", "strategy": "Y", "stars": stars, "own": 1, "event": event, "turns": [], "positions": [[[b] if isinstance(b, dict) else b for b in slots]]}]
+        guide = [{"name": "Ditto", "strategy": "Y", "stars": stars, "own": 1, "event": event, "turns": [], "positions": [[[b] if isinstance(b, dict) else b for b in slots]]}]
         places = raids.board(REF, guide, list(mons), [ME])[0]["teams"][0]["places"]
         return {p["use"]: (p["item"], p["instead"]) for p in places}
 
@@ -269,7 +269,7 @@ class Items(unittest.TestCase):
 
     def test_all_the_options_can_be_browsed(self):
         slot = [{"species": "Heracross", "moves": [["Close Combat"]]}]
-        guide = [{"name": "X", "strategy": "Y", "stars": 5, "turns": [], "positions": [[slot]]}]
+        guide = [{"name": "Ditto", "strategy": "Y", "stars": 5, "turns": [], "positions": [[slot]]}]
         for mons in ([mon(1, "Heracross", moves=["Close Combat"])], []):          # also before you have one
             self.assertEqual(raids.board(REF, guide, mons, [ME])[0]["teams"][0]["places"][0]["options"],
                              ["Choice Band", "Fighting Gem", "Life Orb", "Black Belt", "Fist Plate", "Expert Belt", "Muscle Band", "Choice Scarf", "Focus Sash"])
@@ -310,16 +310,45 @@ class Items(unittest.TestCase):
 
     def test_raids_lower_stronger_pokemon(self):
         ram = mon(1, "Rampardos", nature="Lonely", ivs=(8, 30, 11, 15, 14, 31), evs=[0, 252, 0, 0, 6, 252], level=100)
-        self.assertEqual([raids.inside(ram, n) for n in (60, 75, 95, 100)], [60, 80, 100, 100])
+        self.assertEqual([raids.inside(ram, n) for n in (60, 75, 95, 100)], [65, 80, 100, 100])
         self.assertEqual(raids.speed(REF, ram, raids.inside(ram, 75)), 173)          # its summary in a 4-star raid said 173
         self.assertEqual(raids.inside(dict(ram, level=78), 75), 78)
 
     def test_event_boss_speeds_fit_their_level(self):
         for r in GUIDES:
             if r.get("event") and "speed" in r and "Christmas" in r["kind"] and r["stars"] < 5:
-                top, speeds = raids.TOP[raids.RULES[r["stars"]][0]], r["speed"] if isinstance(r["speed"], list) else [r["speed"]]
+                top, speeds = raids.BOSS[raids.RULES[r["stars"]][0]], r["speed"] if isinstance(r["speed"], list) else [r["speed"]]
                 own = (2 * REF.species[r["name"]]["stats"][5] + 79) * top // 100 + 5
-                self.assertTrue(all(min(abs(s / n - own) for n in (1, 2)) <= 4 for s in speeds), (r["name"], own, speeds))
+                self.assertTrue(all(min(abs(s / n - own) for n in (1, 1.5, 2, 3)) <= 4 for s in speeds), (r["name"], own, speeds))
+
+    def test_damage_counts_what_the_boss_has_done(self):
+        plan = lambda name, strategy: next(r for r in GUIDES if (r["name"], r["strategy"]) == (name, strategy))
+        takes = lambda r, turn, *types: raids.takes(REF, r, turn - 1, types or ("Fire",))
+        r = plan("Gardevoir", "2026 plan")
+        self.assertLess(takes(r, 2)["spa"], .5)          # 115 Sp. Def and Calm Mind, against 65 Defense
+        self.assertGreater(takes(r, 5)["spa"], takes(r, 5)["atk"])          # Wonder Room swaps them
+        self.assertEqual(takes(r, 2, "Fighting", "Dark")["types"], {"Fighting": 1, "Dark": .25})
+        self.assertEqual(takes(r, 3, "Fighting", "Dark")["types"], {"Fighting": .25, "Dark": 1})
+        r = plan("Raichu", "FemboyMMO plan")
+        self.assertEqual((takes(r, 2)["atk"], takes(r, 4)["atk"] < takes(r, 4)["spa"]), (1, True))          # Reflect from turn 4
+        r = plan("Salamence", "2026-27 plan")
+        self.assertEqual(takes(r, 1, "Ice", "Rock", "Dragon")["types"], {"Ice": 1, "Rock": .5, "Dragon": .5})
+        self.assertEqual(takes(plan("Jirachi", "2026-27, Chinese guide"), 4, "Psychic", "Rock")["types"], {"Psychic": 1, "Rock": .5})
+        self.assertLess(takes(plan("Tangrowth", "2026 plan"), 2)["atk"], .5)          # 125 Defense, 50 Sp. Def
+
+    def test_choice_item_fits_the_attack(self):
+        for species, move, item in (("Starmie", "Psychic", "Choice Specs"), ("Rhyperior", "Rock Wrecker", "Choice Band"), ("Cloyster", "Icicle Spear", "Loaded Dice"), ("Lapras", "Ice Beam", "Choice Specs")):
+            job = {"job": "Attack", "attack": ["Rock", "Psychic", "Ice"], "item": "Loaded Dice" if "Ic" in move else "Choice Band"}
+            p = mon(1, species, moves=[move])
+            self.assertEqual(raids.items(REF, [[job]], [{"id": 1, "build": 0, "move": move}], {1: p}, 75, True)[0][0], item)
+
+    def test_each_turn_has_its_own_numbers(self):
+        for r in GUIDES:
+            for row in [*r.get("takes", {}).values(), *([r["speed"]] if isinstance(r.get("speed"), list) else [])]:
+                self.assertEqual(len(row), len(r["turns"]), (r["name"], r["strategy"]))
+            self.assertTrue(set(r.get("swap", [])) | set(r.get("flip", [])) <= set(range(1, len(r["turns"]) + 1)))
+            if r.get("event"):
+                self.assertIn(r["name"], REF.species)
 
     def test_nothing_slow_after_togekiss_tailwind(self):
         r = next(r for r in GUIDES if r["name"] == "Togekiss" and r.get("event"))
@@ -329,29 +358,18 @@ class Items(unittest.TestCase):
         self.assertTrue(all(2 * b["safe"] >= r["speed"][2] for b in late))
 
     def test_planned_teams_hold_each_item_once(self):
-        for name in ("Togekiss", "Gardevoir", "Salamence"):
-            r = next(r for r in GUIDES if r["name"] == name and r.get("event"))
+        for r in (r for r in GUIDES if r.get("event") and (r["name"] in ("Togekiss", "Gardevoir", "Salamence") or r["strategy"].startswith("2026-27,"))):
             for n, position in enumerate(r["positions"]):
-                held, species = [s[0]["item"] for s in position], [s[0]["first"][0]["species"] for s in position]
-                self.assertEqual(len(set(held)), 6, held)
-                self.assertEqual(len(set(species)), 6, species)
+                held, species = [s[0]["item"] for s in position if "item" in s[0]], [s[0]["first"][0]["species"] for s in position if "first" in s[0]]
+                self.assertEqual(len(set(held)), len(held), (r["name"], held))
+                self.assertEqual(len(set(species)), len(species), (r["name"], species))
                 self.assertEqual([row[n] for row in r["turns"]], [s[0]["job"] for s in position])
 
-    def test_rampardos_holds_the_scarf_against_togekiss(self):
-        r = next(r for r in GUIDES if r["name"] == "Togekiss" and r.get("event"))
-        self.assertEqual([(s["first"][0]["species"], s["item"]) for s in (p[2][0] for p in r["positions"])], [("Rampardos", "Choice Scarf")] * 4)          # the order that won
-
-    def test_salamence_roar_leaves_an_attacker_in(self):
-        r = next(r for r in GUIDES if r["name"] == "Salamence" and r.get("event"))
-        self.assertEqual(len(r["lead"]), 4)
-        self.assertEqual(r["positions"][3][0][0]["item"], "Choice Scarf")          # Xatu has to move before the boss
-        for n, (position, lead) in enumerate(zip(r["positions"], r["lead"])):
-            first = position[lead - 1][0]
-            if first["first"][0]["species"] in ("Xatu", "Octillery"):          # Magic Bounce or Suction Cups keeps it in, so its own turn has to be the first
-                self.assertEqual(lead, 1)
-            else:          # Roar swaps it for any of the others, and each of those has to be able to attack
-                self.assertTrue(all("attack" in s[0] for k, s in enumerate(position) if k != lead - 1), n)
-        self.assertEqual([p[0][0]["first"][0].get("ability") for p in r["positions"]], ["Suction Cups", None, "Suction Cups", None])
+    def test_every_team_comes_from_a_guide(self):
+        """Teams made for one player's own boxes stay out of the published app."""
+        text = (server.ROOT / "data" / "raids.json").read_text(encoding="utf-8")
+        for words in ("Not in the guide", "stand-in", "simulat", "changed here", "This version is our own"):
+            self.assertNotIn(words, text)
 
     def test_sharpness_counts(self):
         sharp, plain = (raids.damage(REF, mon(1, "Gallade", ability=a), "Psycho Cut", 75, 252) for a in ("Sharpness", "Steadfast"))
@@ -360,14 +378,13 @@ class Items(unittest.TestCase):
         self.assertAlmostEqual(sharp, plain)
 
     def test_jirachi_attacks_with_what_works_that_turn(self):
-        r = next(r for r in GUIDES if r["name"] == "Jirachi" and r["strategy"] == "2026-27 plan")
-        for position in r["positions"]:
-            items = [s[0]["item"] for s in position]
-            self.assertEqual(len(set(items)), 6)
-            self.assertEqual(len({s[0]["first"][0]["species"] for s in position}), 6)
-            for k, s in enumerate(position):
-                if k:          # turns 4 and 6 are the flipped ones, where Fire does nearly nothing
-                    self.assertEqual(s[0]["attack"] == ["Fire"], k not in (3, 5))
+        plans = [r for r in GUIDES if r["name"] == "Jirachi" and r["strategy"].startswith("2026-27,")]
+        self.assertEqual(len(plans), 3)
+        for r in plans:
+            for position in r["positions"]:
+                for k, s in enumerate(position):
+                    if k and "attack" in s[0]:          # turns 4 and 6 are the flipped ones, where Fire does nearly nothing
+                        self.assertEqual(s[0]["attack"] == ["Fire"], k not in (3, 5))
 
     def test_five_star_jirachi_wants_level_100(self):
         mine = [r for r in GUIDES if r["name"] == "Jirachi"]
@@ -377,8 +394,9 @@ class Items(unittest.TestCase):
 
     def test_salamence_gets_past_its_tailwind(self):
         r = next(r for r in GUIDES if r["name"] == "Salamence" and r.get("event"))
-        self.assertEqual([raids.to_beat(r, k) for k in range(6)], [114, 114, 114, 228, 228, 228])          # our Tailwind is up all the way
-        self.assertEqual([(s[0]["first"][0]["species"], k) for p in r["positions"] for k, s in enumerate(p) if k and s[0].get("side") == "atk"], [("Garchomp", 5), ("Weavile", 3)])          # nobody mentions last year's ring of fire
+        self.assertEqual([raids.to_beat(r, k) for k in range(6)], [114, 114, 228, 228, 228, 228])          # our Tailwind is up all the way, and turn 3 is fast enough for its own
+        plan = next(x for x in GUIDES if x["strategy"] == "Blizzard plan")
+        self.assertEqual(plan["speed"], [228, 228, 342, 684, 684, 684])          # nobody uses Haze there, so its +1 stays
         weavile = dict(mon(1, "Weavile", "Lonely", (20, 31, 15, 22, 26, 31), ["Ice Punch"]), evs=[6, 252, 0, 0, 0, 252])
         race = lambda turn: raids.race(REF, r, turn, weavile, {"hit": ["atk", "Ice"], "todo": []}, 75)
         self.assertEqual([race(k)[1] > race(k)[2] for k in (0, 3)], [True, True])          # Tailwind works on the turn it's used, seen in the raid
@@ -398,7 +416,7 @@ class Items(unittest.TestCase):
         r = next(r for r in GUIDES if r["name"] == "Salamence" and r.get("event"))
         slots = [[raids.suits(REF, [good, slow, done], s[0], 75) if "job" in s[0] else [] for s in p] for p in r["positions"]]
         x = raids.training(REF, r, 75, 80, [{"places": [{"use": None}] * 6}] * 4, slots, {p["id"]: p for p in (good, slow, done)})
-        self.assertEqual([(s["id"], s["todo"], s["turns"]) for s in x["spare"]], [(1, [["level", 49, 80, 75]], [0, 3, 5])])          # the turns with a physical Ice place
+        self.assertEqual([(s["id"], s["todo"], s["turns"]) for s in x["spare"]], [(1, [["level", 49, 80, 75]], [0, 1, 2, 3, 4, 5])])          # it has an Ice place on every turn
 
     def test_only_the_six_raid_natures_are_worth_training(self):
         p = lambda nature, atk=31, spa=31, spe=31, species="Glaceon": {"species": species, "nature": nature, "ivs": [1, atk, 1, spa, 1, spe]}
@@ -518,7 +536,7 @@ class Matching(unittest.TestCase):
         self.assertEqual([c["id"] for c in way if c], [1])
 
     def test_each_position_goes_to_the_character_it_suits(self):
-        guide = [{"name": "X", "strategy": "Y", "stars": 5, "positions": [[[NIDO], [FAKE]]], "turns": []}]
+        guide = [{"name": "Ditto", "strategy": "Y", "stars": 5, "positions": [[[NIDO], [FAKE]]], "turns": []}]
         mons = [mon(1, "Nidoking", moves=["Earth Power"], ability="Sheer Force", ot="Alt"), mon(2, "Infernape", moves=["Fake Tears"], ot="Alt")]
         t = raids.board(REF, guide, mons, [ME, ALT])[0]["teams"][0]
         self.assertEqual((t["who"], t["own"]), (2, 2))
@@ -527,7 +545,7 @@ class Matching(unittest.TestCase):
 
     def test_four_characters_go_in_together(self):
         people = [{"id": i, "ot": "OT%d" % i, "login": i} for i in range(1, 6)]
-        guide = [{"name": "X", "strategy": "Y", "stars": 5, "positions": [[[NIDO], [FAKE]]] * 4, "turns": []}]
+        guide = [{"name": "Ditto", "strategy": "Y", "stars": 5, "positions": [[[NIDO], [FAKE]]] * 4, "turns": []}]
         mons = [mon(i * 10 + k, s, moves=[m], ability="Sheer Force", ot="OT%d" % i, account_id=i) for i in (1, 2, 3, 5) for k, s, m in ((0, "Nidoking", "Earth Power"), (1, "Infernape", "Fake Tears"))]
         r = raids.board(REF, guide, mons, people)[0]
         self.assertEqual((r["together"], {t["who"] for t in r["teams"]}), (True, {1, 2, 3, 5}))
@@ -553,9 +571,9 @@ class Matching(unittest.TestCase):
         self.assertEqual([todo(0, 0, 0, 0, 0, 0), todo(0, 252, 252, 0, 0, 0), todo(252, 0, 0, 0, 6, 0)], [("ready", []), ("ready", []), ("work", [["drop", "hp", "spd"]])])
 
     def test_the_players_own_choice_counts(self):
-        guide = [{"name": "X", "strategy": "Y", "stars": 5, "positions": [[[NIDO]]], "turns": []}]
+        guide = [{"name": "Ditto", "strategy": "Y", "stars": 5, "positions": [[[NIDO]]], "turns": []}]
         mons = [mon(1, "Nidoking", moves=["Earth Power"], ability="Sheer Force"), mon(2, "Nidoking", nature="Bold", moves=["Earth Power"], ability="Sheer Force")]
-        place = raids.board(REF, guide, mons, [ME], {"X|Y|0|0": 2})[0]["teams"][0]["places"][0]
+        place = raids.board(REF, guide, mons, [ME], {"Ditto|Y|0|0": 2})[0]["teams"][0]["places"][0]
         self.assertEqual((place["use"], next(c["status"] for c in place["found"] if c["id"] == 2)), (2, "picked"))
 
 

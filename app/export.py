@@ -13,6 +13,7 @@ import zipfile
 from . import game
 from .reference import ALIASES, NATURES, key
 
+COSTUME = 1                   # the form number of an event costume, on species that have one
 FIRST_NATURE = 180000         # the game's number for Hardy; the others follow in the usual order
 MOST = 200 * 1024 * 1024       # bytes; a real one is about 1.5 MB
 HELP = "In the game, open Settings, Utilities, Dump Moddable Resources and press Run Utility. Tick Possessed Pokémon, press Yes, then use the dump.zip it makes."
@@ -90,13 +91,13 @@ def read(path, ref):
             six = lambda k: [int(v) for v in m[k].split("/")]
             name = pick(by_id, m.get("species_id"), species, m["species_name"])
             known = [pick(ref.move_ids, x.get("move_id"), moves, x["move_name"]) for x in m["moves"]]
-            nature = natures.get(m.get("nature_string_id")) or m["nature_name"]
+            nature = natures.get(m.get("nature_string_id")) or m["nature_name"].split()[0]        # text mods add to the name, like "Jolly [+Spe|-SpA]"
             if nature not in NATURES or len(six("ivs")) != 6 or len(six("evs")) != 6:
                 raise ValueError
             found[uid or len(found)] = {
                 "species": name, "level": int(m["level"]), "gender": {0: "M", 1: "F"}.get(m["gender"], "N"), "nature": nature,
                 "ability": ref.ability_ids.get(m.get("ability_id")) or abilities.get(key(m["ability_name"])), "hidden": bool(m["hidden_ability"]), "ivs": six("ivs"), "evs": six("evs"),
-                "moves": known, "shiny": bool(m["shiny"] or m.get("secret_shiny")), "alpha": bool(m["alpha"]), "ot": m.get("ot") or None, "uid": uid or None,
+                "moves": known, "shiny": bool(m["shiny"] or m.get("secret_shiny")), "alpha": bool(m["alpha"]), "costume": m.get("form_id") == COSTUME and bool(ref.species[name].get("costume")), "ot": m.get("ot") or None, "uid": uid or None,
                 "hatched": bool((m.get("capture_data") or {}).get("is_hatched"))}
         except (KeyError, ValueError, TypeError, AttributeError):
             skipped.append(str(m.get("species_name") or "unnamed"))

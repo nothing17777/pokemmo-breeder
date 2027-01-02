@@ -49,6 +49,10 @@ class Overview(unittest.TestCase):
         self.assertEqual((side("Kirlia", "atk"), side("Kirlia", "spa")), (["Gallade"], ["Gardevoir"]))
         self.assertEqual((side("Marill", "atk"), side("Chansey", "atk"), side("Gible", "spa")), (["Azumarill"], [], []))
 
+    def test_names_the_last_evolution_and_never_the_baby(self):
+        rows = Planner(REF, [mon(1, "Snorlax", "F", account_id=1), mon(2, "Chansey", "F", account_id=1), mon(3, "Gible", "F", account_id=1)], dict(DEFAULTS), None).sweep(budget=0)
+        self.assertEqual({r["line"]: r["final"] for r in rows}, {"Snorlax": "Snorlax", "Chansey": "Blissey", "Gible": "Garchomp"})
+
     def test_more_time_never_makes_it_worse(self):
         mons = box(120)
         quick, slow = ({r["line"]: (r["count"], -r["score"]) for r in Planner(REF, mons, dict(DEFAULTS), None).sweep(31, 6, budget=b)} for b in (0, 1.5))

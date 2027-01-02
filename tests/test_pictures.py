@@ -1,3 +1,4 @@
+import struct
 import sys
 import tempfile
 import unittest
@@ -7,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app import pictures
+from app.reference import Reference
 
 BLACK, PLATINUM = b"POKEMON B\0\0\0IRBO", b"POKEMON PL\0\0CPUE"
 
@@ -78,6 +80,66 @@ class Finding(unittest.TestCase):
                 mock.patch.object(pictures, "file_at"), mock.patch.object(pictures, "unpack"):
             pictures.items(f)
         self.assertEqual((self.top / "out/item-assault-gear.png").read_bytes(), b"picture")
+
+
+
+class Costumes(unittest.TestCase):
+    """A made-up costume file and Pokemon, built the way the game does."""
+
+    def garment(self, colour, x, y):
+        cells = struct.pack("<HhhHHH", 1, 0, 0, 8, 8, 0)
+        spots = struct.pack("<9fB", x, y, 256, 0, 0, 256, 0, 1, 1, 255)
+        pal, tiles = struct.pack("<2H", 0, colour), b"\x11" * 32
+        a = 46
+        head = b"HATC" + struct.pack("<2H8I", 3, 1, a, 4, a + 4, 32, a + 36, 12, a + 48, 37) + struct.pack("<hHH", 0, 1, 4)
+        self.assertEqual(len(head), a)
+        return head + pal + tiles + cells + spots
+
+    def file(self, version, *pieces, hidden=()):
+        text = lambda s: struct.pack("<H", len(s)) + s.encode()
+        many = lambda v: struct.pack("<I", len(v)) + b"".join(struct.pack("<I", x) for x in v)
+        out = b"HATC" + struct.pack("<4I", version, 4, 0, 2) + text("") + text("shiny:true") + b"\3" + many(hidden) + (many([0, 1]) if version > 4 else b"") + struct.pack("<2I", 0, len(pieces))
+        for on, depth, looks, others in pieces:
+            out += text("piece") + struct.pack("<I", len(looks))
+            for look, g in looks.items():
+                out += struct.pack("<Iiii4fiI", look, on, 0, 0, 0, 1, 1, depth, -1, len(g)) + g + struct.pack("<I", len(others))
+                for cell, o in others.items():
+                    out += struct.pack("<IiI", cell, -1, len(o)) + o
+        return out
+
+    def draw(self, d, shiny=0, parts=None):
+        parts = parts or [(7, {(0, -1): b"head"}), (9, {(0, -1): b"body", (20, -1): b"tail"})]
+        with mock.patch.object(pictures, "body", lambda *a: parts):
+            grid = pictures.dressed([], 4, d, shiny)
+        return lambda x, y: bytes(grid[y + 144][x + 96])
+
+    def test_clothes_go_between_the_parts(self):
+        red, blue = b"\xff\0\0\xff", b"\0\0\xff\xff"
+        g = self.garment
+        for version in (4, 5):
+            at = self.draw(self.file(version, (1, 1, {0: g(31, 0, -8), 1: g(31 << 10, 0, -8)}, {})))
+            self.assertEqual((at(0, -1), at(1, -1), at(20, -1)), (b"head", red, b"tail"))        # over the body, under the head
+        both = self.file(4, (1, 1, {0: g(31, 0, -8), 1: g(31 << 10, 0, -8)}, {}))
+        self.assertEqual(self.draw(both, 1)(1, -1), blue)
+        self.assertEqual(self.draw(self.file(4, (1, 1, {0: g(31, 0, -8)}, {})), 1)(1, -1), red)       # the same on a shiny
+        self.assertEqual(self.draw(self.file(4, hidden=[0]))(0, -1), b"body")
+        self.assertEqual(self.draw(self.file(4, (1, 1, {0: g(31, 0, -8)}, {9: g(31 << 10, 50, 0)})))(1, -1), blue)      # made for how that part is drawn now
+        self.assertEqual(self.draw(self.file(4, (1, 1, {0: g(31, 32767, 0)}, {})))(1, -1), b"\0" * 4)
+
+    def test_a_file_it_cant_read_is_left_out(self):
+        with tempfile.TemporaryDirectory() as d:
+            own = Path(d) / "resources.zip"
+            with zipfile.ZipFile(own, "w") as z:
+                z.writestr("costumes/2000-4.costume", b"HATCsomething new")
+                z.writestr("costumes/2001-5.costume", self.file(4))
+                z.writestr("costumes/2003-399.costume", self.file(4))         # not given out yet
+            (Path(d) / "rom").write_bytes(b"")
+            with mock.patch.multiple(pictures, OUT=Path(d) / "out", resources=lambda rom: own, file_at=lambda *a: b"", unpack=lambda d: [], body=lambda *a: [(0, {(0, 0): b"1234"})]), mock.patch("sys.stderr"):
+                pictures.costumes(Path(d) / "rom")
+            self.assertEqual(sorted(p.name for p in (Path(d) / "out").iterdir()), ["5-costume-shiny.png", "5-costume.png"])
+
+    def test_the_ones_with_a_costume(self):
+        self.assertEqual(sorted(s["id"] for s in Reference().species.values() if s.get("costume")), sorted(pictures.COSTUMED))
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ def sort_out(ref, line, mons, own_ot):
         if not (ours or ditto or male is not None and male < 1 and p["gender"] == "M" and s["male"] is not None and groups & set(s["groups"])):
             continue
         why = ("shiny" if p["shiny"] else "marked keep" if p["keep"] else "starters or gifts" if gift(p) else "raid Pokémon" if p.get("raid") else
-               "EV trained" if trained(p) and not p.get("stock") else "Alphas" if p["alpha"] else "babies that have to evolve first" if s["baby"] else "can't breed" if not s["breeds"] else None)
+               "EV trained" if trained(p) and not p.get("stock") else "Alphas" if p["alpha"] else "with a costume" if p.get("costume") else "babies that have to evolve first" if s["baby"] else "can't breed" if not s["breeds"] else None)
         if why:
             left[why] = left.get(why, 0) + 1
         elif ditto:

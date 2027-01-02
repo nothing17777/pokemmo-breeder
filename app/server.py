@@ -8,9 +8,9 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import export, game, hunt, overview, pictures, raids, recording, screenshot, shiny, sync
+from . import export, game, hunt, overview, pictures, raids, recording, screenshot, shiny, sync, update
 from .planner import DEFAULTS, Planner, PlanError, pair_odds
-from .places import DB, PICTURES, ROOT
+from .places import DB, PICTURES, ROOT, VERSION
 from .reference import NATURES, POWER, STAT_NAMES, STATS, Reference, gift, raid, raider_natures, support, trained
 from .store import Store
 
@@ -31,7 +31,7 @@ def reference():
         line = REF.line(s["name"])
         ok = bool(REF.breedable(line)) and s["name"] != "Ditto"
         species.append({"id": s["id"], "name": s["name"], "line": line, "male": s["male"], "groups": s["groups"], "abilities": s["abilities"],
-                        "hidden": s["hidden"], "breeds": s["breeds"], "target": ok, "types": s["types"], "from": s["from"], "baby": s["baby"],
+                        "hidden": s["hidden"], "breeds": s["breeds"], "target": ok, "types": s["types"], "from": s["from"], "baby": s["baby"], "costume": s.get("costume"),
                         "egg": sorted(REF.egg_moves(line)) if ok else [],
                         "natural": sorted(REF.natural(line, upto=s["name"])) if ok else []})
     return {"species": species, "moves": REF.moves, "move_types": REF.move_types, "natures": NATURES, "raid": RAID, "power": POWER, "stats": STATS, "stat_names": STAT_NAMES}
@@ -77,6 +77,8 @@ class App(BaseHTTPRequestHandler):
             return self.send({"at": there and there[1], "game": bool(homes), "file": str(there[0] if there else homes[0] / export.WHERE[0]) if homes else None})
         if path == "/api/sync":
             return self.send(self.sync.status() if self.sync else {"version": 0, "pending": None, "error": None})
+        if path == "/api/update":
+            return self.send(dict(update.now))
         if path == "/api/state":
             return self.send(self.state())
         m = re.fullmatch(r"/api/job/([0-9a-f]{32})(?:/(\d{1,6}))?", path)
@@ -138,7 +140,7 @@ class App(BaseHTTPRequestHandler):
             self.send({"error": "Something went wrong: %s" % e}, 500)
 
     def state(self):
-        return {"auto": bool(self.sync), "updates": self.store.updates(), "missing": self.store.missing(),
+        return {"version": VERSION, "can_update": update.can(), "auto": bool(self.sync), "updates": self.store.updates(), "missing": self.store.missing(),
                 "accounts": self.store.accounts(), "pokemon": [dict(p, raid=self.role(p), support=support(p), hits=REF.hits(p), trained=trained(p), gift=gift(p)) for p in self.store.pokemon()],
                 "prices": dict(DEFAULTS, **self.store.settings()), "reader": screenshot.READER, "imports": sys.platform != "emscripten"}
 
@@ -155,7 +157,7 @@ class App(BaseHTTPRequestHandler):
             if b.get("alpha") and not p["alpha"]:       # an egg is only an Alpha if both parents are
                 continue
             why = ("starter or gift" if gift(p) else "raid Pokémon" if (self.role(p) or p["raider"] == "support" and not p["stock"]) and not b.get("use_raid") else "EV trained" if trained(p) and not p["stock"] and not b.get("use_raid") else "Alpha" if p["alpha"] and not (b.get("use_alpha") or b.get("alpha")) else
-                   "marked keep" if p["keep"] else "shiny" if p["shiny"] and not b.get("shiny") else None)
+                   "marked keep" if p["keep"] else "shiny" if p["shiny"] and not b.get("shiny") else "with a costume" if p.get("costume") and not b.get("costume") else None)
             if why:
                 spared.append((p, why))
             if why not in ("raid Pokémon", "EV trained", "Alpha"):      # the planner leaves the others out itself
@@ -169,11 +171,19 @@ class App(BaseHTTPRequestHandler):
                 continue
             mons, prices, _ = self.chosen(dict(b, **allow))
             try:
-                n = len(Planner(REF, mons, prices, b.get("home")).plan(b.get("species"), mins, *extra)["buys"])
+                n = len(Planner(REF, mons, prices, b.get("home")).plan(b.get("species"), mins, *extra, costume=bool(b.get("costume")))["buys"])
             except PlanError:
                 continue
             if n < missing:
                 return ["You own some of what's missing, but it's protected. If you allow using up your %s, you'd need to get %s." % (words, n or "nothing")]
+        line = REF.line(b["species"])
+        if REF.costume(line) and not b.get("costume") and any(p["costume"] and REF.line(p["species"]) == line for p in self.store.pokemon()):
+            mons, prices, _ = self.chosen(dict(b, costume=True))
+            try:
+                if len(Planner(REF, mons, prices, b.get("home")).plan(b["species"], mins, *extra, partial=False, costume=True)["buys"]) < missing:
+                    return ["One of yours with a costume could help here. Press the costume button above to plan with it, and the baby keeps the costume."]
+            except PlanError:
+                pass
         return []
 
     @staticmethod
@@ -189,7 +199,7 @@ class App(BaseHTTPRequestHandler):
         for p, why in spared:
             if (p["species"] != "Ditto" and REF.line(p["species"]) == line and all((p["ivs"][i] or 0) >= mins.get(s, 0) for i, s in enumerate(STATS))
                     and (not b.get("nature") or p["nature"] in b["nature"] if isinstance(b.get("nature"), list) else b.get("nature") in (None, "", p["nature"])) and b.get("ability") in (None, "", p["ability"])
-                    and b.get("gender") in (None, "", p["gender"]) and set(b.get("moves") or []) <= set(p["moves"])):
+                    and (p.get("costume") or not b.get("costume")) and b.get("gender") in (None, "", p["gender"]) and set(b.get("moves") or []) <= set(p["moves"])):
                 return {"id": p["id"], "why": why}
         return None
 
@@ -237,11 +247,11 @@ class App(BaseHTTPRequestHandler):
             raise PlanError("A Pokémon knows at most four moves.")
         mons, prices, spared = self.chosen(b)
         extra = [b.get("nature") or None, b.get("moves") or [], b.get("ability") or None, b.get("gender") or None]
-        out = Planner(REF, mons, prices, b.get("home")).plan(b.get("species"), mins, *extra)
+        out = Planner(REF, mons, prices, b.get("home")).plan(b.get("species"), mins, *extra, costume=bool(b.get("costume")))
         if not any(extra[1:]) and (role or not extra[0]):
             species = REF.species[b["species"]]        # a grown form is bred as its line, unless its gender is set
             line = REF.by_id[REF.line(species["name"])]
-            known = None if species["male"] != line["male"] else overview.promised(mons, prices, line["name"], mins, role)
+            known = None if species["male"] != line["male"] else overview.promised(mons, prices, line["name"], mins, role, bool(b.get("costume")))
             if known and (out["buys"] or known["cost"] < out["cost"]):
                 out = dict(out, partial=None, gap=None, **known)
         if out["buys"]:
@@ -319,30 +329,35 @@ class App(BaseHTTPRequestHandler):
         self.store.undo_update(b["id"])
         return self.state()
 
+    def api_update(self, b):
+        return update.start()
+
     def api_missing(self, b):
         self.store.settle_missing(b["ids"], bool(b.get("still")))
         return self.state()
 
     def api_sweep(self, b):
         mons, prices, spared = self.chosen(b)
-        role = b.get("role") or None
+        role, costume = b.get("role") or None, bool(b.get("costume"))
         if role not in overview.ROLES:
             raise ValueError("Unknown role.")
         side = role and overview.ROLES[role]["must"][0]
         least = 30 if role in RAID else min(31, max(1, int(b.get("minimum") or 31)))
         try:
-            rows = overview.overview(mons, prices, least, min(99, max(1, int(b.get("most") or 99))), role=role)
+            rows = overview.overview(mons, prices, least, min(99, max(1, int(b.get("most") or 99))), role=role, costume=costume)
         except overview.Replaced:
             return {"rows": [], "replaced": True}
         have = {}            # what's kept out of breeding still counts as owned
         for p, _ in spared:
+            if costume and not p.get("costume"):
+                continue
             line = REF.by_id[REF.line(p["species"])]["name"]
             have[line] = max(have.get(line, 0), sum((v or 0) >= least for s, v in zip(STATS, p["ivs"]) if not role or s in overview.ROLES[role]["want"]))
         rows = [dict({k: v for k, v in r.items() if k != "plan"}, cost=r["plan"]["cost"] if r["plan"] else 0, nature=r["plan"]["nature"] if r["plan"] else None, have=max(r["have"], have.get(r["line"], 0))) for r in rows]
         if role:
             done, fast = {}, {}        # raiders owned with an attack nature, and with a Speed one
             for p in self.store.pokemon():
-                if role in RAID and (p["alpha"] or not b.get("alpha")) and (not b.get("accounts") or p["account_id"] in b["accounts"]) and raid(p) == {"atk": "physical", "spa": "special"}[side]:
+                if role in RAID and (p["alpha"] or not b.get("alpha")) and (p["costume"] or not costume) and (p["shiny"] or not b.get("shiny")) and (not b.get("accounts") or p["account_id"] in b["accounts"]) and raid(p) == {"atk": "physical", "spa": "special"}[side]:
                     ln = REF.line(p["species"])
                     pile = done if p["nature"] in RAID[role] or p["raider"] else fast
                     pile[ln] = pile.get(ln, 0) + 1

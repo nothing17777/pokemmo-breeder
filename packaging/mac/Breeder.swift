@@ -76,6 +76,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
         a.beginSheetModal(for: w.window ?? window) { done($0 == .alertFirstButtonReturn) }
     }
     func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler done: @escaping (WKNavigationActionPolicy) -> Void) {
+        if a.request.url?.scheme == "breeder-quit" { done(.cancel); return NSApp.terminate(nil) }       // the new version is ready to go in (app/update.py)
         guard let u = a.request.url, let host = u.host, host != "127.0.0.1" else { return done(.allow) }
         NSWorkspace.shared.open(u)          // links to other sites open in the normal browser
         done(.cancel)

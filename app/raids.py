@@ -14,7 +14,8 @@ from .places import ROOT
 from .reference import NATURES, STATS, gift
 
 RULES = {3: (60, 1), 4: (75, 2), 5: (95, 2), 6: (100, 4)}      # stars: lowest level, how many need the player's own OT
-TOP = {60: 60, 75: 80}         # a raid's lowest level -> the level it lowers stronger Pokemon to. Seen in a 4-star raid; its bosses are level 80, and 60 in 3-star ones
+TOP = {60: 65, 75: 80}         # a raid's lowest level -> the level it lowers stronger Pokemon to. Seen in a 4-star raid; two guides say 65 for 3-star ones
+BOSS = {60: 60, 75: 80, 95: 100, 100: 100}         # and its boss's own level: the Speeds in the guides fit these within 4
 FINE = 30            # where a guide says 31, 30 is as good
 NEAR = 25            # and this costs about 1 or 2% of the stat at level 100. Not for Speed, which decides who moves first
 RANK = {"picked": 0, "ready": 0, "near": .5, "work": 1, "off": 2}
@@ -206,6 +207,35 @@ def damage(ref, p, move, level, evs, helped=None):
     return stat * power * (5 / 3 if many else 1) * accuracy / 100 * (1.5 if kind(ref, move, helped) in s["types"] else 1)
 
 
+# What each type hits twice as hard, and half as hard or not at all. Before Fairy, as in PokeMMO.
+STRONG = {"Normal": "", "Fire": "Grass Ice Bug Steel", "Water": "Fire Ground Rock", "Electric": "Water Flying", "Grass": "Water Ground Rock", "Ice": "Grass Ground Flying Dragon", "Fighting": "Normal Ice Rock Dark Steel",
+          "Poison": "Grass", "Ground": "Fire Electric Poison Rock Steel", "Flying": "Grass Fighting Bug", "Psychic": "Fighting Poison", "Bug": "Grass Psychic Dark", "Rock": "Fire Ice Flying Bug", "Ghost": "Psychic Ghost",
+          "Dragon": "Dragon", "Dark": "Psychic Ghost", "Steel": "Ice Rock"}
+SOFT = {"Normal": "Rock Steel Ghost", "Fire": "Fire Water Rock Dragon", "Water": "Water Grass Dragon", "Electric": "Electric Grass Dragon Ground", "Grass": "Fire Grass Poison Flying Bug Dragon Steel", "Ice": "Fire Water Ice Steel",
+        "Fighting": "Poison Flying Psychic Bug Ghost", "Poison": "Poison Ground Rock Ghost Steel", "Ground": "Grass Bug Flying", "Flying": "Electric Rock Steel", "Psychic": "Psychic Steel Dark", "Bug": "Fire Fighting Poison Flying Ghost Steel",
+        "Rock": "Fighting Ground Steel", "Ghost": "Dark Steel Normal", "Dragon": "Steel", "Dark": "Fighting Dark Steel", "Steel": "Fire Water Electric Steel"}
+
+
+def hurts(attack, types, flipped=False):
+    """How hard a type hits the boss: 4, 2, 1, .5 or .25. `flipped`: the boss has turned the type chart around."""
+    n = sum((t in STRONG[attack].split()) - (t in SOFT[attack].split()) for t in types)
+    return 2.0 ** (-n if flipped else n)
+
+
+def takes(ref, r, turn, types):
+    """What the boss does to each kind of attack on this turn, as shares of the best one this job can use: {"atk", "spa", "types"}.
+
+    Counts its own Defense and Sp. Def, and what it has done by then. In the guides' data: `takes` is a shield for one side, like Reflect or Calm Mind,
+    `swap` the turns where its two defenses are swapped and `flip` those where the type chart is turned around."""
+    boss = ref.species[r["name"]]
+    wall = [2 * boss["stats"][i] + 36 for i in (2, 4)]
+    if turn + 1 in r.get("swap", ()):
+        wall.reverse()
+    hit = [r.get("takes", {}).get(side, [1] * (turn + 1))[turn] / w for side, w in zip(("atk", "spa"), wall)]
+    kinds = {t: hurts(t, boss["types"], turn + 1 in r.get("flip", ())) for t in types}
+    return {"atk": round(hit[0] / max(hit), 2), "spa": round(hit[1] / max(hit), 2), "types": {t: n / max(kinds.values()) for t, n in kinds.items()}}
+
+
 TRAINED = 200        # EVs in the attacking stat that make it a trained attacker
 HURTS_FRIENDS = {"Earthquake", "Surf", "Discharge", "Lava Plume", "Sludge Wave", "Searing Shot", "Explosion", "Self-Destruct"}
 TYPICAL = 150        # Speed of an event boss whose guide gives none: the known ones are 110 to 188
@@ -243,8 +273,8 @@ def worth(ref, p, move, job, level):
     side = HITS[move][2]
     hit = damage(ref, p, move, inside(p, level), (p.get("evs") or [0] * 6)[STATS.index(side)], job.get("helped", ()))
     hit *= (chance(p, move, job.get("helped", ())) / 100) ** 2 / (HITS[move][1] / 100)          # counted twice: a miss costs the whole turn, and most only get one
-    if kind(ref, move, job.get("helped", ())) in job.get("double", ()):          # the boss is weaker to this type than to the others
-        hit *= 2
+    if "takes" in job:          # its defenses and weaknesses on this turn
+        hit *= job["takes"][side] * job["takes"]["types"].get(kind(ref, move, job.get("helped", ())), 1)
     if HITS[move][3] and not job.get("spread"):
         hit *= .6 if move in HURTS_FRIENDS else .75
     if job.get("raised") and side == "atk":          # the boss has +2 Defense, and only Sacred Sword doesn't care
@@ -612,6 +642,10 @@ def items(ref, position, way, mons, level, event):
         move = used_move(b, c, p) if c else None
         if c and "outspeed" in b and speed(ref, p, level) <= b["outspeed"] < speed(ref, p, level) * 1.5:
             asked = "Choice Scarf"
+        if "attack" in b and move in HITS and asked in ("Choice Band", "Choice Specs"):          # the one for the side this attack uses
+            asked = "Choice Specs" if HITS[move][2] == "spa" else "Choice Band"
+        if c and asked == "Loaded Dice" and not rolls(p, move):          # it does nothing for a move that hits once
+            asked = None
         if "job" in b and not c or not asked and (not c or move in SWAPS or not event and move not in HITS):
             continue
         if not asked and move in STEALS:
@@ -753,7 +787,7 @@ def board(ref, guides, mons, people=(), picks=None, who=None, jobs=None):
                 if "job" in slot[0]:
                     job = {x: v for x, v in slot[0].items() if x not in ("note", "item", "outspeed", "spare")}
                     if "attack" in job:
-                        job["beat"] = to_beat(r, k)
+                        job["beat"], job["takes"] = to_beat(r, k), takes(ref, r, k, job["attack"])
                         job["scarf"] = slot[0].get("item") == "Choice Scarf"
                         job["helped"] = helps(r["turns"], k) + ["Snow"] * (k + 1 in r.get("snow", ()))
                     what = json.dumps([level, job])

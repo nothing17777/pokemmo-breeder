@@ -12,5 +12,8 @@ web/pokemon/
 # Raw files data/reference.json was made from.
 data/source/
 
+# Raid teams made for your own Pokemon. update-mine.sh puts them in the app on this Mac only.
+data/mine/
+
 # Draft of the forum post
 forum-post.*

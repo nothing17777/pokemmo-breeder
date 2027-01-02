@@ -65,7 +65,7 @@ def pairs(ref, mons, prices, own_ot, want=STATS, natures=()):
             keeps = any(mine(p) and p["species"] != "Ditto" and ref.line(p["species"]) == line for p in (main, other))
             total = lambda ivs: sum(v for s, v in zip(STATS, ivs) if s in want)
             mean = [sum(v * p for v, p in d) for d in r["dist"]]
-            out.append({"a": main["id"], "b": other["id"], "items": items, "baby": r["baby"], "nature": r["nature"], "hidden": r["hidden"], "alpha": r["alpha"],
+            out.append({"a": main["id"], "b": other["id"], "items": items, "baby": r["baby"], "nature": r["nature"], "hidden": r["hidden"], "alpha": r["alpha"], "costume": r["costume"],
                         "average": [round(v) for v in mean], "range": [[d[-1][0], d[0][0]] for d in r["dist"]], "score": round(total(mean), 1),
                         "before": max(total(main["ivs"]), total(other["ivs"])), "moves": r["egg_moves"],
                         "ot": None if not (main.get("ot") and other.get("ot")) else "keeps" if keeps else "loses" if mine(main) or mine(other) else None,

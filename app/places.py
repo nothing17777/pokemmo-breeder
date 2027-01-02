@@ -6,6 +6,7 @@ from pathlib import Path
 
 PACKED = bool(getattr(sys, "frozen", False))
 ROOT = Path(sys._MEIPASS) if PACKED else Path(__file__).resolve().parent.parent
+VERSION = (ROOT / "version.txt").read_text().strip() if PACKED and (ROOT / "version.txt").is_file() else ""        # written by packaging/breeder.spec
 
 
 def _home():

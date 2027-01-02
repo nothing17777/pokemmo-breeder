@@ -28,12 +28,12 @@ class Replaced(Exception):
     """A newer request took over."""
 
 
-def signature(mons, prices, minimum=None, most=None, role=None):
-    return hashlib.sha256(json.dumps([mons, prices, minimum, most, role], sort_keys=True).encode()).hexdigest()
+def signature(mons, prices, minimum=None, most=None, role=None, costume=False):
+    return hashlib.sha256(json.dumps([mons, prices, minimum, most, role, costume], sort_keys=True).encode()).hexdigest()
 
 
-def overview(mons, prices, minimum, most, seconds=SECONDS, role=None):
-    key = signature(mons, prices, minimum, most, role)
+def overview(mons, prices, minimum, most, seconds=SECONDS, role=None, costume=False):
+    key = signature(mons, prices, minimum, most, role, costume)
     with _lock:
         while _running:
             p = _running.pop()
@@ -41,7 +41,7 @@ def overview(mons, prices, minimum, most, seconds=SECONDS, role=None):
             p.kill()
         if key in _cache:
             return _cache[key]
-        job = json.dumps({"mons": mons, "prices": prices, "minimum": minimum, "most": most, "seconds": seconds, "role": role})
+        job = json.dumps({"mons": mons, "prices": prices, "minimum": minimum, "most": most, "seconds": seconds, "role": role, "costume": costume})
         procs = [subprocess.Popen(places.worker(str(s)), cwd=str(places.ROOT), text=True, **places.HIDDEN,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for s in SEEDS]
         _running.extend(procs)
@@ -74,13 +74,13 @@ def overview(mons, prices, minimum, most, seconds=SECONDS, role=None):
         return rows
 
 
-def promised(mons, prices, species, mins, role=None):
+def promised(mons, prices, species, mins, role=None, costume=False):
     """The plan an overview already found for exactly this goal, if any."""
     if not mins or len(set(mins.values())) != 1:
         return None
     level, plans = next(iter(mins.values())), []
     for most in (1, 3, 6, 12, 99):
-        for r in _cache.get(signature(mons, prices, level, most, role), ()):
+        for r in _cache.get(signature(mons, prices, level, most, role, costume), ()):
             if r["line"] == species and set(r["stats"]) == set(mins) and r["plan"]:
                 plans.append(r["plan"])
     return min(plans, key=lambda p: p["cost"], default=None)
@@ -91,7 +91,7 @@ def search(seed):
     from .planner import Planner
     from .reference import Reference
     j = json.load(sys.stdin)
-    json.dump(Planner(Reference(), j["mons"], j["prices"], None).sweep(j["minimum"], j["most"], j["seconds"], seed, **ROLES[j["role"]]), sys.stdout)
+    json.dump(Planner(Reference(), j["mons"], j["prices"], None).sweep(j["minimum"], j["most"], j["seconds"], seed, costume=j["costume"], **ROLES[j["role"]]), sys.stdout)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,16 @@ root, win = Path(SPECPATH).parent, os.name == "nt"
 # Named one by one, so nobody's own list or the game's pictures can slip in.
 data = [(str(root / "web" / f), "web") for f in ("index.html", "app.js", "raids.js", "sync.js", "lang.js", "style.css", "icon.svg", "export-howto.gif")]
 data += [(str(f), "web/lang") for f in sorted((root / "web" / "lang").glob("*.js"))]
-data += [(str(root / "data" / f), "data") for f in ("reference.json", "raids.json")]
+data += [(str(root / "data" / f), "data") for f in ("reference.json",)]
+data += [(os.environ.get("BREEDER_RAIDS") or str(root / "data" / "raids.json"), "data")]       # update-mine.sh adds the teams in data/mine
+# The version the app compares with the newest release: from build.sh, or the tag GitHub is building.
+version = (os.environ.get("BREEDER_VERSION") or os.environ.get("GITHUB_REF_NAME", "")).lstrip("v")
+(root / "build").mkdir(exist_ok=True)
+(root / "build" / "version.txt").write_text(version if version[:1].isdigit() and version != "0.0.0" else "")
+data += [(str(root / "build" / "version.txt"), ".")]
+if os.environ.get("BREEDER_RAIDS"):         # this copy has teams of its own, so it never swaps itself for a release
+    (root / "build" / "own-copy").write_text("")
+    data += [(str(root / "build" / "own-copy"), ".")]
 if win:       # the scanner: dotnet build app/windows/ocr.csproj -c Release -o build/reader
     data += [(str(f), "reader") for f in (root / "build" / "reader").iterdir() if f.suffix in (".exe", ".dll", ".config")]
 extra = [] if win else [(str(root / "build" / "ocr"), ".")]
