@@ -9,7 +9,6 @@ import platform
 import plistlib
 import re
 import shutil
-import ssl
 import subprocess
 import sys
 import threading
@@ -58,6 +57,7 @@ def asset():
 
 
 def fetch(url):
+    import ssl          # here, because the browser version doesn't have it
     return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "pokemmo-breeder", "Accept": "*/*"}), timeout=30,
                                   context=ssl.create_default_context(cafile=CERTS if os.path.isfile(CERTS) else None))
 

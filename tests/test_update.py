@@ -96,5 +96,23 @@ class Update(unittest.TestCase):
             self.assertEqual(((app / "which").read_text(), (app / "opened").exists()), ("new" if there else "old", True))
 
 
+class InABrowser(unittest.TestCase):
+    def test_the_browser_version_starts_without_what_a_browser_lacks(self):
+        """site/demo runs this same code in Pyodide, which leaves these modules out."""
+        code = """import sys, json
+sys.modules.update(dict.fromkeys(["ssl", "lzma", "tkinter", "readline", "curses", "winreg", "msvcrt"]))
+sys.path[:0] = [".", "site/demo"]
+import demo
+app = demo.start(sys.argv[1], [], True)
+for path in ("state", "raids"):
+    status, reply = json.loads(demo.answer(app, path, "{}"))
+    assert status == 200, (path, reply)
+    assert path != "state" or not reply["can_update"]
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            run = subprocess.run([sys.executable, "-c", code, str(Path(tmp) / "list.sqlite")], cwd=Path(__file__).resolve().parent.parent, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
