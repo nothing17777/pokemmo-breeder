@@ -51,7 +51,7 @@ Your list is one file. Copy it to back it up:
 - Mac: `~/Library/Application Support/PokeMMO Breeder/my-pokemon.db`
 - Windows: `%APPDATA%\PokeMMO Breeder\my-pokemon.db`
 
-It never touches the game: no login, no mods, nothing automated. To find PokeMMO it looks at the names of running programs, shortcuts and folders. It only reads two files in PokeMMO's own folder, and never changes them: the export you made, and the Black or White file, to draw the Pokémon pictures on your own computer.
+It never touches the game: no login, no mods, nothing automated. To find PokeMMO it looks at the names of running programs, shortcuts and folders. It only reads these files, and never changes them: the export you made; your Black or White file and PokeMMO's own item icons (`data/resources.zip`), to draw the pictures on your own computer; and, if the Black or White file isn't in PokeMMO's folder, its settings (`config/main.properties`), only to see where that file is. It never opens the file with your saved login.
 
 ## How sure are the rules?
 

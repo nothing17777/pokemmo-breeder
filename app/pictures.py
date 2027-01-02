@@ -2,13 +2,14 @@
 
     python3 -m app.pictures [path to a Pokemon Black/White .nds]
 
-Reads the file PokeMMO already keeps on this computer and never changes it.
+Reads the file PokeMMO already uses on this computer and never changes it.
 Writes web/pokemon/<number>.png and colours.json (each one's main hue and
 saturation), and item-<name>.png for the held items raids use. Nothing is downloaded.
 """
 import colorsys
 import json
 import os
+import re
 import struct
 import sys
 import zlib
@@ -175,8 +176,8 @@ def items(rom=None):
     rom = Path(rom or find())
     files = unpack(file_at(memoryview(rom.read_bytes()), ICONS))
     OUT.mkdir(parents=True, exist_ok=True)
-    own = rom.parent.parent / "data/resources.zip"
-    if own.exists():
+    own = next((f for d in (rom.parent.parent, *folders()) for f in [d / "data/resources.zip"] if f.exists()), None)
+    if own:
         with zipfile.ZipFile(own) as z:
             for name, n in OWN_ITEMS.items():
                 if "sprites/itemicons/%d.png" % n in z.namelist():
@@ -185,18 +186,37 @@ def items(rom=None):
         icon_file(name).write_bytes(png(icon(files[tiles], files[palette])))
 
 
+def chosen(home):
+    """The DS games the player picked in PokeMMO, which can be anywhere. Its settings hold the paths; only those lines are used."""
+    try:
+        text = (home / "config/main.properties").read_bytes()
+    except OSError:
+        return
+    try:
+        text = text.decode("utf-8")
+    except UnicodeDecodeError:
+        text = text.decode("latin-1")
+    for path in re.findall(r"^client\.roms\.nds\d*[ \t]*=[ \t]*(\S.*?)[ \t\r]*$", text, re.M):
+        # Java writes C:\Games as C\:\\Games, and letters like é can be \u00E9.
+        path = re.sub(r"\\(?:u([0-9a-fA-F]{4})|(.))", lambda m: chr(int(m[1], 16)) if m[1] else m[2], path)
+        yield home / path.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
 def find():
-    for f in (f for d in folders() for f in sorted((d / "roms").glob("*.nds"))):
-        with open(f, "rb") as fh:
-            if fh.read(16)[12:15] in (b"IRB", b"IRA"):       # Black, White
-                return f
+    for f in (f for d in folders() for f in (*sorted((d / "roms").glob("*.nds")), *chosen(d))):
+        try:
+            with open(f, "rb") as fh:
+                if fh.read(16)[12:15] in (b"IRB", b"IRA"):       # Black, White
+                    return f
+        except (OSError, ValueError):       # moved, on a drive that isn't there, or not a path at all
+            pass
     return None
 
 
 def make(rom=None):
     rom = rom or find()
     if not rom:
-        raise SystemExit("No Pokemon Black or White file found in PokeMMO's folder")
+        raise SystemExit("No Pokemon Black or White file found in PokeMMO's folder or its settings")
     files = unpack(file_at(memoryview(Path(rom).read_bytes()), SPRITES))
     OUT.mkdir(parents=True, exist_ok=True)
     colours = {}
