@@ -55,6 +55,10 @@ class Export(unittest.TestCase):
         d = r["found"][0]
         self.assertEqual([d[k] for k in ("species", "nature", "ability", "moves")], ["Lucario", "Mild", "Justified", ["Aura Sphere", "High Jump Kick", "Snowscape"]])
 
+    def test_a_mod_that_adds_to_the_names_reads_the_same(self):
+        r = export.read(self.zip({"pc": [mon(nature_name="Jolly [+Spe|-SpA]", nature_string_id=180013), mon("2", nature_name="Hardy [-]", nature_string_id=180000)]}), REF)
+        self.assertEqual(([d["nature"] for d in r["found"]], r["skipped"]), (["Jolly", "Hardy"], []))
+
     def test_one_it_cannot_read_counts_once(self):
         bad = mon("9", species_name="Newmon")
         r = export.read(self.zip({"pc": [bad], "accountPC": [bad]}), REF)

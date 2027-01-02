@@ -29,7 +29,7 @@ Nothing else to install. There's no account and nothing is uploaded: your list s
 3. Tick only **Possessed Pokémon** and press **Yes**.
 4. In the app, go to My Pokémon, press **Import from game**. The app finds your Pokémon by itself. If you made the file earlier, press **Use these**.
 
-If you have more than one character, import each one before you run the utility on the next, because the game replaces the file every time. The app keeps them all, each under its own account. Import again whenever you want your list up to date. It updates the Pokémon you already have instead of adding them twice.
+If you have more than one character, import each one before you run the utility on the next, because the game replaces the file every time. The app keeps them all, each under its own account. After that, the installed app keeps the list up to date by itself: leave it open, run the utility again, and it reads the new file, works out which character it's from (or asks if it isn't sure) and shows what hatched, evolved, arrived or is gone. You can undo the newest update. In the browser version, import again yourself. Either way it updates the Pokémon you already have instead of adding them twice.
 
 It finds PokeMMO wherever it's installed. If it can't, leave the game open and try again, or open "Not working?" in the import window to add `dump.zip` yourself. **Open the folder** there shows you the file. To find it by hand:
 - Mac: `~/Library/Application Support/com.pokeemu.macos/pokemmo-client-live/dump/resources` (in Finder, Cmd + Shift + G)
@@ -43,6 +43,8 @@ It finds PokeMMO wherever it's installed. If it can't, leave the game open and t
 - **Alpha:** the same search using only Alphas, because an egg is an Alpha only if both parents are (Ditto too).
 - **Shiny, Hunt a new shiny:** pick a Pokémon and see about how many eggs your boxes can make, which pairs to start with, the chance so far, and how many Dittos, how much money and how many hours a goal takes. It counts your eggs too.
 - **Shiny, Breed my shinies:** which of your shinies can breed together, what to hold and the IVs to expect, and what to look for when one has no partner. **Plan a breed** also has a Shiny button that uses only shinies.
+- **Raids (experimental):** guides for raid bosses, matched to your own Pokémon, and which of them need the least training to be ready.
+- **On the Mac, a button over the game:** a small round button on top of PokeMMO opens the app, and so does Control + Option + B. It's the app's own window: it only asks the system which app is in front and where its window is, and nothing is read from, clicked or typed in the game.
 - **Plan a breed:** pick a family by its lowest form, the one that hatches (searching Hydreigon finds Deino). Choose IVs, nature, ability and moves. Gives the breeds in order, items, trades between accounts, and what to buy.
 - **Check a pair:** exact odds for one breed.
 - **Seven languages:** English, Spanish, Brazilian Portuguese, French, German, Italian and Simplified Chinese, from the menu at the top. Claude (an AI) translated them, so some words may be wrong. If you spot one, please [open an issue](https://github.com/nothing17777/pokemmo-breeder/issues). The texts are in `web/lang/`.
