@@ -17,7 +17,7 @@ def load(path):
 def screen_texts():
     js = (ROOT / "web/app.js").read_text(encoding="utf-8")
     a, b = js.index("/* Shows the reading as it happens"), js.index("/* ----------------------------------------------------------------- start")
-    js = js[:a] + js[b:] + (ROOT / "web/lang.js").read_text(encoding="utf-8")      # the old scanner's screens stay English
+    js = js[:a] + js[b:] + (ROOT / "web/lang.js").read_text(encoding="utf-8") + (ROOT / "web/sync.js").read_text(encoding="utf-8")      # the old scanner's screens stay English
     found = [json.loads('"%s"' % t) for t in re.findall(r"\btr\(" + TEXT, js)]
     for m in re.finditer(r"\btrn\([^\"]*?" + TEXT + ", " + TEXT, js):
         found += [json.loads('"%s"' % t) for t in m.groups()]
@@ -27,7 +27,7 @@ def screen_texts():
 def planner_texts():
     """Whole sentences in the parts of the app that answer the screen, with %s turned into {0}, {1}..."""
     out = set()
-    for name in ("planner", "store", "hunt", "shiny", "export"):
+    for name in ("planner", "store", "hunt", "shiny", "export", "sync"):
         tree = ast.parse((ROOT / "app" / (name + ".py")).read_text(encoding="utf-8"))
         notes = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef)) and isinstance(n.body[0], ast.Expr)}
         for n in ast.walk(tree):

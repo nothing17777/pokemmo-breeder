@@ -21,11 +21,12 @@ from .places import PICTURES as OUT
 SPRITES = (0, 0, 4)              # a/0/0/4: 20 files for every Pokemon
 ICONS = (0, 2, 5)                # a/0/2/5: item icons. Below, which file is the drawing and which its colours
 ITEMS = {"White Herb": (252, 253), "Choice Band": (263, 264), "Choice Scarf": (512, 513), "Choice Specs": (520, 521), "Life Orb": (498, 499),
-         "Focus Sash": (659, 660), "Expert Belt": (496, 497), "Light Clay": (611, 612), "Flame Orb": (504, 505), "Wide Lens": (490, 491),
+         "Focus Sash": (659, 660), "Expert Belt": (496, 497), "Light Clay": (611, 612), "Flame Orb": (504, 505), "Toxic Orb": (502, 503), "Black Sludge": (510, 511), "Wide Lens": (490, 491),
          "Iron Ball": (613, 614), "Charcoal": (320, 321), "Mystic Water": (308, 309), "Poison Barb": (312, 313), "Leftovers": (291, 292),
          "Rocky Helmet": (918, 919), "Chesto Berry": (166, 167),
          "Lum Berry": (180, 181), "Sitrus Berry": (182, 183), "Figy Berry": (184, 185), "Mago Berry": (188, 189), "Aguav Berry": (190, 191),
-         "Charti Berry": (576, 577), "Jaboca Berry": (592, 593), "Rowap Berry": (594, 595), "Mental Herb": (252, 262),
+         "Oran Berry": (176, 177), "Iapapa Berry": (192, 193), "Rindo Berry": (560, 561), "Chople Berry": (564, 565),
+         "Charti Berry": (576, 577), "Kasib Berry": (578, 579), "Jaboca Berry": (592, 593), "Rowap Berry": (594, 595), "Mental Herb": (252, 262),
          "Muscle Band": (492, 493), "Wise Glasses": (494, 495), "Silver Powder": (267, 268), "Metal Coat": (289, 290), "Soft Sand": (297, 298), "Hard Stone": (299, 300), "Miracle Seed": (301, 302),
          "Black Glasses": (303, 304), "Black Belt": (305, 304), "Magnet": (306, 307), "Sharp Beak": (310, 311), "Never-Melt Ice": (314, 315),
          "Spell Tag": (316, 317), "Twisted Spoon": (318, 319), "Dragon Fang": (322, 323), "Silk Scarf": (324, 325),
@@ -33,7 +34,7 @@ ITEMS = {"White Herb": (252, 253), "Choice Band": (263, 264), "Choice Scarf": (5
                                                                 "Insect", "Stone", "Spooky", "Draco", "Dread", "Iron"))},
          **{t + " Gem": (934, 935 + i) for i, t in enumerate(("Fire", "Water", "Electric", "Grass", "Ice", "Fighting", "Poison", "Ground", "Flying",
                                                               "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel", "Normal"))}}
-OWN_ITEMS = {"Assault Gear": 1423, "Covert Mantle": 1508, "Loaded Dice": 1509, "Safety Goggles": 1510}      # PokeMMO's own, in its resources.zip
+OWN_ITEMS = {"Assault Gear": 1423, "Covert Mantle": 1508, "Loaded Dice": 1509, "Safety Goggles": 1510, "Type Policy": 1511}      # PokeMMO's own, in its resources.zip
 icon_file = lambda name: OUT / ("item-%s.png" % name.lower().replace(" ", "-"))
 u16 = lambda b, o: struct.unpack_from("<H", b, o)[0]
 u32 = lambda b, o: struct.unpack_from("<I", b, o)[0]
@@ -214,7 +215,7 @@ def once():
     try:
         if not ((OUT / "colours.json").exists() and (OUT / "649-shiny.png").exists()) and find():
             make()
-        if not all(icon_file(name).exists() for name in ITEMS) and find():
+        if not all(icon_file(name).exists() for name in (*ITEMS, *OWN_ITEMS)) and find():
             items()
     except Exception as e:          # they're only decoration
         print("no pictures:", repr(e), file=sys.stderr)

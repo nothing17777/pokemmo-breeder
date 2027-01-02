@@ -34,7 +34,7 @@ INF = float("inf")
 BUY = 1_000_000          # an outside Pokemon with one wanted trait
 BUY_PLAIN = 300_000      # an outside Pokemon wanted only for its species
 STEP = 1_000
-DEFAULTS = {"power_item": 10_000, "everstone": 5_000}    # both are used up; Everstone is a rough market price
+DEFAULTS = {"power_item": 10_000, "everstone": 5_000, "parent": 10_000}    # items are used up; an Everstone and a bought parent are rough market prices
 
 
 class PlanError(ValueError):
@@ -563,7 +563,7 @@ class Planner:
 
     # ---------------------------------------------------------------- public
 
-    def plan(self, species, mins, nature=None, moves=(), ability=None, gender=None):
+    def plan(self, species, mins, nature=None, moves=(), ability=None, gender=None, budget=4.0, partial=True):
         ref = self.ref
         t = ref.species.get(species)
         if not t:
@@ -620,14 +620,14 @@ class Planner:
             return self.size - 1 if nature else (self.size - 1) & ~self.nat_bit
 
         need = run(True)
-        tree = self._search(self.target, want, need)
+        tree = self._search(self.target, want, need, budget)
         if not tree:
             raise PlanError("No breeding route found for that combination.")
         out = self.describe(tree, species)
         # How far above the lowest possible cost this could be, in percent. Rounded up, never down.
         gap = None if out["buys"] or not out["breeds"] else math.ceil(100 * max(0, self._score(tree) - self.floor - 1) / self._score(tree))
         out.update(later=later, notes=notes, partial=None, gap=gap)
-        if out["buys"]:
+        if out["buys"] and partial:
             out["partial"] = self._best_owned(run, want, species)
         out["skipped"] = self.skipped
         return out

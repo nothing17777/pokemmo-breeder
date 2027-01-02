@@ -15,7 +15,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from . import pictures, places, server
+from . import pictures, places, server, sync
 from .store import Store
 
 PORTS = range(8427, 8437)       # the first free one; the same one each time keeps the window's settings
@@ -38,10 +38,12 @@ def running():
     return None
 
 
-def start(db):
+def start(db, watch=True):
     server.App.store = Store(db, server.REF)
     server.App.drawing = threading.Thread(target=pictures.once, daemon=True)
     server.App.drawing.start()
+    if watch:
+        server.App.sync = sync.Sync(server.App.store, server.REF).start()
     for port in PORTS:
         try:
             web = Server(("127.0.0.1", port), server.App)
@@ -81,7 +83,7 @@ def windows():
 def check():
     """Try the packed app end to end, away from anybody's real list."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if sys.version_info >= (3, 10) else tempfile.TemporaryDirectory() as d:
-        web, url = start(Path(d) / "check.db")
+        web, url = start(Path(d) / "check.db", watch=False)
 
         def ask(path, body=None):
             raw = None if body is None else json.dumps(body).encode()

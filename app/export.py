@@ -23,10 +23,10 @@ class ExportError(ValueError):
     pass
 
 
-def ready():
+def ready(homes=None):
     """The newest export the game has made on this computer -> (path, when) or None."""
     found = []
-    for p in (d / w for d in game.folders() for w in WHERE):
+    for p in (d / w for d in (game.folders() if homes is None else homes) for w in WHERE):
         try:
             found.append((os.stat(p).st_mtime, p))
         except OSError:
@@ -81,7 +81,7 @@ def read(path, ref):
     by_id, natures = {i: s["name"] for i, s in ref.by_id.items()}, {FIRST_NATURE + i: n for i, n in enumerate(NATURES)}
     # The names are in the language of the player's game, the numbers never change. So the number comes first.
     pick = lambda numbers, number, names, name: numbers.get(number) or names[key(name)]
-    found, skipped, unread = {}, [], set()
+    found, skipped, unread = {}, [], []
     for m in lists(load(path)):
         uid = str(m.get("object_id") or "")
         if uid and (uid in found or uid in unread):
@@ -96,9 +96,10 @@ def read(path, ref):
             found[uid or len(found)] = {
                 "species": name, "level": int(m["level"]), "gender": {0: "M", 1: "F"}.get(m["gender"], "N"), "nature": nature,
                 "ability": ref.ability_ids.get(m.get("ability_id")) or abilities.get(key(m["ability_name"])), "hidden": bool(m["hidden_ability"]), "ivs": six("ivs"), "evs": six("evs"),
-                "moves": known, "shiny": bool(m["shiny"] or m.get("secret_shiny")), "alpha": bool(m["alpha"]), "ot": m.get("ot") or None, "uid": uid or None}
+                "moves": known, "shiny": bool(m["shiny"] or m.get("secret_shiny")), "alpha": bool(m["alpha"]), "ot": m.get("ot") or None, "uid": uid or None,
+                "hatched": bool((m.get("capture_data") or {}).get("is_hatched"))}
         except (KeyError, ValueError, TypeError, AttributeError):
             skipped.append(str(m.get("species_name") or "unnamed"))
-            unread.add(uid)
+            unread.append(uid)
     names = collections.Counter(d["ot"] for d in found.values() if d["ot"])
-    return {"found": list(found.values()), "skipped": skipped, "names": names.most_common(12)}
+    return {"found": list(found.values()), "skipped": skipped, "names": names.most_common(12), "unread": unread}

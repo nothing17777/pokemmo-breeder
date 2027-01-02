@@ -8,7 +8,7 @@ cp site/*.jpg site/*.gif web/icon.svg web/export-howto.gif media/tour.mp4 media/
 sed "s#OWNER/REPO#$2#g" site/index.html > "$OUT/index.html"
 # The demo is the app itself, with the planner running in the page.
 cp -R web/lang "$OUT/demo/"
-cp web/style.css web/icon.svg web/export-howto.gif web/lang.js web/raids.js site/demo/*.js site/demo/*.json site/demo/demo.sqlite "$OUT/demo/"
+cp web/style.css web/icon.svg web/export-howto.gif web/lang.js web/raids.js web/sync.js site/demo/*.js site/demo/*.json site/demo/demo.sqlite "$OUT/demo/"
 python3 - "$OUT/demo" <<'PY'
 import sys, zipfile
 from pathlib import Path

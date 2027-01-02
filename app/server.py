@@ -8,7 +8,7 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import export, game, hunt, overview, pictures, raids, recording, screenshot, shiny
+from . import export, game, hunt, overview, pictures, raids, recording, screenshot, shiny, sync
 from .planner import DEFAULTS, Planner, PlanError, pair_odds
 from .places import DB, PICTURES, ROOT
 from .reference import NATURES, POWER, STAT_NAMES, STATS, Reference, gift, raid, raider_natures, support, trained
@@ -38,7 +38,8 @@ def reference():
 
 
 class App(BaseHTTPRequestHandler):
-    store = drawing = None
+    fits = (None, {})        # the list as it was, and who fits what in the raids
+    store = drawing = sync = None        # sync: keeps the list up to date from the exports; not on the website
     protocol_version = "HTTP/1.1"
 
     def log_message(self, *a):
@@ -70,8 +71,12 @@ class App(BaseHTTPRequestHandler):
         if path == "/api/reference":
             return self.send(reference())
         if path == "/api/export-ready":
+            if self.sync:
+                self.sync.hold()        # the import window is open, so the player is choosing the account there
             there, homes = export.ready(), game.folders()
             return self.send({"at": there and there[1], "game": bool(homes), "file": str(there[0] if there else homes[0] / export.WHERE[0]) if homes else None})
+        if path == "/api/sync":
+            return self.send(self.sync.status() if self.sync else {"version": 0, "pending": None, "error": None})
         if path == "/api/state":
             return self.send(self.state())
         m = re.fullmatch(r"/api/job/([0-9a-f]{32})(?:/(\d{1,6}))?", path)
@@ -133,14 +138,17 @@ class App(BaseHTTPRequestHandler):
             self.send({"error": "Something went wrong: %s" % e}, 500)
 
     def state(self):
-        return {"accounts": self.store.accounts(), "pokemon": [dict(p, raid=self.role(p), support=support(p), hits=REF.hits(p), trained=trained(p), gift=gift(p)) for p in self.store.pokemon()],
+        return {"auto": bool(self.sync), "updates": self.store.updates(), "missing": self.store.missing(),
+                "accounts": self.store.accounts(), "pokemon": [dict(p, raid=self.role(p), support=support(p), hits=REF.hits(p), trained=trained(p), gift=gift(p)) for p in self.store.pokemon()],
                 "prices": dict(DEFAULTS, **self.store.settings()), "reader": screenshot.READER, "imports": sys.platform != "emscripten"}
 
     def chosen(self, b):
-        chosen = b.get("accounts")
+        chosen, spare = b.get("accounts"), set(b.get("spare") or ())
         mons, spared = [], []
         for p in self.store.pokemon():
             if chosen and p["account_id"] not in chosen:
+                continue
+            if p["id"] in spare:            # it has a place in a raid team
                 continue
             if b.get("shiny") and not p["shiny"]:       # and only a shiny breeds with a shiny
                 continue
@@ -252,6 +260,17 @@ class App(BaseHTTPRequestHandler):
                 skipped[why] = n
         return dict(out, skipped=skipped, already=self.already(spared, b, mins))
 
+    def api_raid_cost(self, b):
+        """Roughly what it costs to breed one Pokemon for a raid team: `cost` is items and gender fees, `bought` the parents still missing."""
+        mins = {s: int(v) for s, v in (b.get("ivs") or {}).items() if s in STATS and v}
+        mons, prices, _ = self.chosen(b)
+        try:
+            out = Planner(REF, mons, prices, b.get("home")).plan(b.get("species"), mins, b.get("nature") or None, b.get("moves") or [], b.get("ability") or None, budget=1.0, partial=False)
+        except PlanError as e:
+            return {"error_text": str(e)}
+        return {"cost": out["cost"], "breeds": out["breeds"], "buys": len(out["buys"]), "hidden": sum(x["hidden"] for x in out["buys"]), "bought": len(out["buys"]) * prices["parent"],
+                "uses": out["uses"], "nature": out["nature"] if out["nature"] in NATURES else None}
+
     def api_shiny(self, b):
         mons = [p for p in self.store.pokemon() if p["shiny"] and (not b.get("accounts") or p["account_id"] in b["accounts"])]
         return shiny.pairs(REF, mons, dict(DEFAULTS, **self.store.settings()), {a["id"]: a["ot"] for a in self.store.accounts()},
@@ -265,7 +284,21 @@ class App(BaseHTTPRequestHandler):
         return hunt.hunt(REF, b["species"], mons, {a["id"]: a["ot"] for a in self.store.accounts()})
 
     def api_raids(self, b):
-        return {"raids": raids.board(REF, GUIDES, self.store.pokemon(), self.store.accounts(), b.get("picks"), b.get("character")), "boosters": {i: t for t, names in raids.PLATES.items() for i in names}}
+        mons, only = self.store.pokemon(), b.get("only")          # only: one guide, after a choice in it changed
+        now = json.dumps(mons)
+        if App.fits[0] != now:
+            App.fits = (now, {})
+        kept, people, picks, who, out = App.fits[1], self.store.accounts(), b.get("picks") or {}, b.get("character"), []
+        for g in GUIDES:
+            name = "%s|%s" % (g["name"], g["strategy"])
+            if only and name != only:
+                continue
+            mine = {k: v for k, v in picks.items() if k.startswith(name + "|")}
+            what = json.dumps(["teams", name, mine, who, people], sort_keys=True)
+            if what not in kept:
+                kept[what] = raids.board(REF, [g], mons, people, mine, who, kept)[0]
+            out.append(kept[what])
+        return {"raids": out, "boosters": {i: t for t, names in raids.PLATES.items() for i in names}}
 
     def api_show_export(self, b):
         return {"found": export.show()}
@@ -274,7 +307,21 @@ class App(BaseHTTPRequestHandler):
         there = export.ready()
         if not there:
             raise ValueError("The game hasn't made an export on this computer yet.")
+        if self.sync:
+            self.sync.handled(there[1])
         return export.read(there[0], REF)
+
+    def api_sync_answer(self, b):
+        self.sync.answer(b["key"], b.get("account_id"), b.get("name"))
+        return self.state()
+
+    def api_sync_undo(self, b):
+        self.store.undo_update(b["id"])
+        return self.state()
+
+    def api_missing(self, b):
+        self.store.settle_missing(b["ids"], bool(b.get("still")))
+        return self.state()
 
     def api_sweep(self, b):
         mons, prices, spared = self.chosen(b)
@@ -330,6 +377,7 @@ def main():
     App.store = Store(a.db, REF)
     App.drawing = threading.Thread(target=pictures.once, daemon=True)
     App.drawing.start()
+    App.sync = sync.Sync(App.store, REF).start()
     url = "http://127.0.0.1:%d" % a.port
     try:
         server = ThreadingHTTPServer(("127.0.0.1", a.port), App)

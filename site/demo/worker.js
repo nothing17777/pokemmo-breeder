@@ -9,7 +9,7 @@ const shelf = (mode, use) => new Promise((done, fail) => {
   open.onsuccess = () => { const db = open.result, t = db.transaction("files", mode), r = use(t.objectStore("files"));
     t.oncomplete = () => { db.close(); done(r.result); }; t.onabort = t.onerror = () => { db.close(); fail(t.error); }; };
 });
-const LOOKS = ["state", "sweep", "plan", "pair", "shiny", "hunt", "raids", "read-export"];      // these change nothing
+const LOOKS = ["state", "sweep", "plan", "pair", "shiny", "hunt", "raids", "raid-cost", "read-export"];      // these change nothing
 const ready = (async () => {
   const get = async f => { const r = await fetch(f); if (!r.ok) throw new Error(f); return r.arrayBuffer(); };
   const [py, zip, db, found] = await Promise.all([loadPyodide({ indexURL: PY, packages: ["sqlite3"] }), get("app.zip"), ...(MINE ? [] : [get("demo.sqlite"), get("found.json")])]);

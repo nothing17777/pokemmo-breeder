@@ -1,6 +1,8 @@
 """The SQLite file holding accounts and Pokemon. Nothing leaves this computer."""
 import json
+import shutil
 import sqlite3
+import time
 from pathlib import Path
 
 from .reference import NATURES, STATS
@@ -18,7 +20,13 @@ CREATE TABLE IF NOT EXISTS pokemon (
     stock INTEGER NOT NULL DEFAULT 0, evs TEXT, raider TEXT, ot TEXT, uid TEXT,
     note TEXT NOT NULL DEFAULT '', added TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS updates (id INTEGER PRIMARY KEY, at REAL NOT NULL, account_id INTEGER NOT NULL, summary TEXT NOT NULL,
+    before TEXT NOT NULL, added TEXT NOT NULL, undone INTEGER NOT NULL DEFAULT 0);
 """
+# away: not in its character's newest export. 'bred' and 'gone' are out of the list; 'box' is what the player says is in the Account Box, so it still counts.
+AWAY = "('bred','gone')"
+UNDO = 20       # updates kept
 FIELDS = ("account_id", "species", "gender", "nature", "ability", "level", "ivs", "moves",
           "hidden", "shiny", "alpha", "keep", "stock", "note", "evs", "raider", "ot", "uid")
 EXACT = ("species", "gender", "nature", "ability", "level", "ivs", "moves", "hidden", "shiny", "alpha", "evs", "ot", "uid")      # what the game's export knows; the rest is the player's own
@@ -30,13 +38,24 @@ class Store:
     def __init__(self, path, ref):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.path, self.ref = str(path), ref
+        self.keep_copy()
         self.run(self.upgrade)
+
+    def keep_copy(self):
+        """Before lists start updating by themselves for the first time: a copy of the old one next to it."""
+        path = Path(self.path)
+        copy = path.with_name(path.stem + "-before-auto-update.db")
+        if not path.is_file() or copy.exists():
+            return
+        old = self.run(lambda c: [r["name"] for r in c.execute("PRAGMA table_info(pokemon)")])
+        if old and "away" not in old:
+            shutil.copyfile(path, copy)
 
     @staticmethod
     def upgrade(c):
         c.executescript(SCHEMA)
         for table, name, kind in (("accounts", "login", "INTEGER"), ("accounts", "ot", "TEXT"), ("pokemon", "stock", "INTEGER NOT NULL DEFAULT 0"),
-                                  ("pokemon", "evs", "TEXT"), ("pokemon", "raider", "TEXT"), ("pokemon", "ot", "TEXT"), ("pokemon", "uid", "TEXT")):
+                                  ("pokemon", "evs", "TEXT"), ("pokemon", "raider", "TEXT"), ("pokemon", "ot", "TEXT"), ("pokemon", "uid", "TEXT"), ("pokemon", "away", "TEXT")):
             if name not in [r["name"] for r in c.execute("PRAGMA table_info(%s)" % table)]:
                 c.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, name, kind))
 
@@ -89,10 +108,13 @@ class Store:
     def delete_account(self, id):
         self.run(lambda c: c.execute("DELETE FROM accounts WHERE id=?", (id,)))
 
-    def pokemon(self):
+    def missing(self):
+        return self.pokemon("IN " + AWAY)
+
+    def pokemon(self, which="NOT IN " + AWAY):
         def read(c):
             out = []
-            for r in c.execute("SELECT * FROM pokemon ORDER BY id"):
+            for r in c.execute("SELECT * FROM pokemon WHERE COALESCE(away, '') %s ORDER BY id" % which):
                 d = dict(r)
                 d["ivs"], d["moves"] = json.loads(d["ivs"]), json.loads(d["moves"])
                 d["evs"] = json.loads(d["evs"]) if d["evs"] else None
@@ -190,7 +212,7 @@ class Store:
             for id, r in rows:
                 if id:
                     some = ("account_id",) + EXACT
-                    if c.execute("UPDATE pokemon SET %s WHERE id=?" % ",".join(f + "=?" for f in some), [r[f] for f in some] + [id]).rowcount != 1:
+                    if c.execute("UPDATE pokemon SET %s, away=NULL WHERE id=?" % ",".join(f + "=?" for f in some), [r[f] for f in some] + [id]).rowcount != 1:
                         raise ValueError("Your list changed in the meantime. Import the file again.")
                 else:
                     c.execute("INSERT INTO pokemon(%s) VALUES (%s)" % (",".join(FIELDS), ",".join("?" * len(FIELDS))), [r[f] for f in FIELDS])
@@ -200,6 +222,52 @@ class Store:
                 c.execute("UPDATE accounts SET ot=? WHERE id=?", (str(ot).strip()[:40] or None, account_id))
         self.run(write)
 
+    def save_update(self, account_id, changed, new, away, summary):
+        """One export, all or nothing, with what it replaces kept so it can be undone. changed: {id: row}, new: [row], away: {id: why}; rows come from clean()."""
+        def write(c):
+            touched = list(changed) + list(away)
+            before = [dict(c.execute("SELECT * FROM pokemon WHERE id=?", (i,)).fetchone()) for i in touched]
+            some = ("account_id",) + EXACT
+            for i, r in changed.items():
+                c.execute("UPDATE pokemon SET %s, away=NULL WHERE id=?" % ",".join(f + "=?" for f in some), [r[f] for f in some] + [i])
+            for i, why in away.items():
+                c.execute("UPDATE pokemon SET away=? WHERE id=?", (why, i))
+            added = [c.execute("INSERT INTO pokemon(%s) VALUES (%s)" % (",".join(FIELDS), ",".join("?" * len(FIELDS))), [r[f] for f in FIELDS]).lastrowid for r in new]
+            id = c.execute("INSERT INTO updates(at, account_id, summary, before, added) VALUES (?,?,?,?,?)",
+                           (time.time(), account_id, json.dumps(summary), json.dumps(before), json.dumps(added))).lastrowid
+            c.execute("DELETE FROM updates WHERE id<=?", (id - UNDO,))
+            return id
+        return self.run(write)
+
+    def updates(self):
+        return self.run(lambda c: [dict(json.loads(r["summary"]), id=r["id"], at=r["at"], account_id=r["account_id"], undone=bool(r["undone"]))
+                                   for r in c.execute("SELECT * FROM updates ORDER BY id DESC LIMIT 10")])
+
+    def undo_update(self, id):
+        def write(c):
+            r = c.execute("SELECT * FROM updates WHERE undone=0 ORDER BY id DESC LIMIT 1").fetchone()
+            if not r or r["id"] != id:
+                raise ValueError("Only the newest update can be undone.")
+            c.executemany("DELETE FROM pokemon WHERE id=?", [(i,) for i in json.loads(r["added"])])
+            names = {x["id"] for x in c.execute("SELECT id FROM accounts")}
+            for row in json.loads(r["before"]):
+                if row["account_id"] in names:
+                    c.execute("INSERT OR REPLACE INTO pokemon(%s) VALUES (%s)" % (",".join(row), ",".join("?" * len(row))), list(row.values()))
+            c.execute("UPDATE updates SET undone=1 WHERE id=?", (id,))
+        self.run(write)
+
+    def settle_missing(self, ids, still):
+        """The player's word on ones that went missing: still theirs, in the Account Box, or no longer theirs."""
+        what = "UPDATE pokemon SET away='box'" if still else "DELETE FROM pokemon"
+        self.run(lambda c: c.executemany(what + " WHERE id=? AND away IN " + AWAY, [(i,) for i in ids]))
+
+    def meta(self, key):
+        r = self.run(lambda c: c.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone())
+        return r and r["value"]
+
+    def set_meta(self, key, value):
+        self.run(lambda c: c.execute("INSERT OR REPLACE INTO meta VALUES (?,?)", (key, str(value))))
+
     def delete_pokemon(self, id):
         self.run(lambda c: c.execute("DELETE FROM pokemon WHERE id=?", (id,)))
 
@@ -208,7 +276,7 @@ class Store:
 
     def save_settings(self, d):
         def write(c):
-            for k in ("power_item", "everstone"):
+            for k in ("power_item", "everstone", "parent"):
                 if k in d:
                     if type(d[k]) is not int or not 0 <= d[k] <= 10_000_000:
                         raise ValueError("Prices are whole numbers.")

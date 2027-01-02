@@ -4,7 +4,7 @@ from pathlib import Path
 
 root, win = Path(SPECPATH).parent, os.name == "nt"
 # Named one by one, so nobody's own list or the game's pictures can slip in.
-data = [(str(root / "web" / f), "web") for f in ("index.html", "app.js", "raids.js", "lang.js", "style.css", "icon.svg", "export-howto.gif")]
+data = [(str(root / "web" / f), "web") for f in ("index.html", "app.js", "raids.js", "sync.js", "lang.js", "style.css", "icon.svg", "export-howto.gif")]
 data += [(str(f), "web/lang") for f in sorted((root / "web" / "lang").glob("*.js"))]
 data += [(str(root / "data" / f), "data") for f in ("reference.json", "raids.json")]
 if win:       # the scanner: dotnet build app/windows/ocr.csproj -c Release -o build/reader
