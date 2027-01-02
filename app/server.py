@@ -8,7 +8,7 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import export, game, hunt, overview, pictures, raids, recording, screenshot, shiny, sync, update
+from . import export, game, hunt, overview, pictures, raids, shiny, sync, update
 from .planner import DEFAULTS, Planner, PlanError, pair_odds
 from .places import DB, PICTURES, ROOT, VERSION
 from .reference import NATURES, POWER, STAT_NAMES, STATS, Reference, gift, raid, raider_natures, support, trained
@@ -19,7 +19,7 @@ GUIDES = raids.load()
 WEB = ROOT / "web"
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".gif": "image/gif", ".json": "application/json"}
 LIMIT = 25 * 1024 * 1024
-VIDEO_LIMIT = 4 * 1024 ** 3
+EXPORT_LIMIT = 4 * 1024 ** 3
 
 
 RAID = {"raid-atk": raider_natures("atk"), "raid-spa": raider_natures("spa")}
@@ -81,15 +81,6 @@ class App(BaseHTTPRequestHandler):
             return self.send(dict(update.now))
         if path == "/api/state":
             return self.send(self.state())
-        m = re.fullmatch(r"/api/job/([0-9a-f]{32})(?:/(\d{1,6}))?", path)
-        if m:
-            job = recording.JOBS.get(m.group(1))
-            if not job:
-                return self.send({"error": "That recording is no longer loaded."}, 404)
-            if not m.group(2):
-                return self.send(job.status())
-            shot = job.dir / ("%05d.png" % int(m.group(2)))
-            return self.send(shot.read_bytes(), kind="image/png") if shot.is_file() else self.send({"error": "Not found."}, 404)
         root, name = (PICTURES, path[9:]) if path.startswith("/pokemon/") else (WEB, path.lstrip("/") or "index.html")
         if path == "/pokemon/colours.json" and self.drawing:
             self.drawing.join(20)           # first start: wait for the pictures
@@ -100,7 +91,7 @@ class App(BaseHTTPRequestHandler):
 
     def do_POST(self):
         size = int(self.headers.get("Content-Length") or 0)
-        if self.path == "/api/read-export" and self.local() and 0 < size <= VIDEO_LIMIT:
+        if self.path == "/api/read-export" and self.local() and 0 < size <= EXPORT_LIMIT:
             with tempfile.TemporaryFile() as fh:
                 while size:
                     chunk = self.rfile.read(min(size, 1 << 20))
@@ -112,28 +103,17 @@ class App(BaseHTTPRequestHandler):
                     return self.send(export.read(fh, REF))
                 except export.ExportError as e:
                     return self.send({"error": str(e)}, 400)
-        if self.path == "/api/read-recording" and self.local() and 0 < size <= VIDEO_LIMIT:
-            chunk = self.rfile.read(min(size, 1 << 20))
-            kind = ".mkv" if chunk[:4] == b"\x1aE\xdf\xa3" else ".mov" if chunk[4:12] == b"ftypqt  " else ".mp4"       # Windows goes by the name
-            with tempfile.NamedTemporaryFile(suffix=kind, delete=False) as fh:
-                while chunk:
-                    fh.write(chunk)
-                    size -= len(chunk)
-                    chunk = self.rfile.read(min(size, 1 << 20)) if size else b""
-            return self.send(recording.Job(fh.name, REF).status())
         if not self.local() or size > LIMIT:
             self.close_connection = True
-            return self.send({"error": "Images can be up to 25 MB." if size > LIMIT else "Local use only."}, 403)
+            return self.send({"error": "That's too big." if size > LIMIT else "Local use only."}, 403)
         raw = self.rfile.read(size)
         try:
-            if self.path == "/api/read-screenshot":
-                return self.send(screenshot.parse(screenshot.read_text(raw), REF))
             body = json.loads(raw or b"{}")
             route = getattr(self, "api_" + self.path.replace("/api/", "", 1).replace("-", "_"), None)
             if not route or not self.path.startswith("/api/"):
                 return self.send({"error": "Not found."}, 404)
             self.send(route(body))
-        except (ValueError, KeyError, TypeError, screenshot.ReadError) as e:
+        except (ValueError, KeyError, TypeError) as e:
             self.send({"error": str(e) or "Something in that request was missing."}, 400)
         except Exception as e:
             print("error in", self.path, repr(e), file=sys.stderr)
@@ -142,7 +122,7 @@ class App(BaseHTTPRequestHandler):
     def state(self):
         return {"version": VERSION, "can_update": update.can(), "auto": bool(self.sync), "updates": self.store.updates(), "missing": self.store.missing(),
                 "accounts": self.store.accounts(), "pokemon": [dict(p, raid=self.role(p), support=support(p), hits=REF.hits(p), trained=trained(p), gift=gift(p)) for p in self.store.pokemon()],
-                "prices": dict(DEFAULTS, **self.store.settings()), "reader": screenshot.READER, "imports": sys.platform != "emscripten"}
+                "prices": dict(DEFAULTS, **self.store.settings()), "imports": sys.platform != "emscripten"}
 
     def chosen(self, b):
         chosen, spare = b.get("accounts"), set(b.get("spare") or ())
@@ -217,10 +197,6 @@ class App(BaseHTTPRequestHandler):
 
     def api_pokemon(self, b):
         self.store.save_pokemon(b["pokemon"], b.get("id"), b.get("consumes") or ())
-        return self.state()
-
-    def api_pokemon_batch(self, b):
-        self.store.save_many(b["account_id"], b["pokemon"])
         return self.state()
 
     def api_import_export(self, b):

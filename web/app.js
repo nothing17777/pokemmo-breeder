@@ -515,15 +515,14 @@ function showdown(p) {
   return [p.species + ({ F: " (F)", M: " (M)" }[p.gender] || ""), p.ability && `Ability: ${p.ability}`, p.level && p.level !== 100 && `Level: ${p.level}`, p.shiny && "Shiny: Yes", line(p.evs, 0) && `EVs: ${line(p.evs, 0)}`, p.nature && `${p.nature} Nature`, line(p.ivs, 31) && `IVs: ${line(p.ivs, 31)}`, ...p.moves.map(m => `- ${m}`)].filter(Boolean).join("\n") + "\n";
 }
 function form(p = {}, o = {}) {
-  const bad = new Set(o.unsure || []), u = k => bad.has(k) ? "unsure" : "";
   const moves = [0, 1, 2, 3].map(i => p.moves?.[i] || "");
   open_(`<form class="stack"><div class="row">${p.species ? face(p.species, "", p.shiny, p.costume) : ""}<h2>${esc(o.title || tr("Add a Pokémon"))}</h2></div>${o.intro ? `<p>${esc(o.intro)}</p>` : ""}
-   <div class="grid2"><label>${tr("Pokémon")}<input id="f-species" class="${u("species")}" list="dl-species" value="${esc(N.sp(p.species))}" autocomplete="off"></label><label>${tr("Account")}<select id="f-acc">${options(state.accounts.map(a => [a.id, a.name]), p.account_id)}</select></label></div>
-   <fieldset><legend>${tr("IVs")}</legend><div class="six">${SHORT.map((s, i) => `<label>${s}<input class="f-iv ${u("ivs")}" inputmode="numeric" placeholder="–" value="${p.ivs?.[i] ?? ""}"></label>`).join("")}</div><div class="small muted" style="margin-top:4px">${tr("You can paste 31/20/14/5/31/9 into the first box.")}</div></fieldset>
+   <div class="grid2"><label>${tr("Pokémon")}<input id="f-species" list="dl-species" value="${esc(N.sp(p.species))}" autocomplete="off"></label><label>${tr("Account")}<select id="f-acc">${options(state.accounts.map(a => [a.id, a.name]), p.account_id)}</select></label></div>
+   <fieldset><legend>${tr("IVs")}</legend><div class="six">${SHORT.map((s, i) => `<label>${s}<input class="f-iv" inputmode="numeric" placeholder="–" value="${p.ivs?.[i] ?? ""}"></label>`).join("")}</div><div class="small muted" style="margin-top:4px">${tr("You can paste 31/20/14/5/31/9 into the first box.")}</div></fieldset>
    <details ${p.evs?.some(v => v) ? "open" : ""}><summary>${tr("EVs (only matter if it's trained)")}</summary><div class="six" style="margin-top:8px">${SHORT.map((s, i) => `<label>${s}<input class="f-ev" inputmode="numeric" placeholder="0" value="${p.evs?.[i] || ""}"></label>`).join("")}</div></details>
-   <div class="grid3"><label>${tr("Gender")}<select id="f-gender" class="${u("gender")}"></select></label><label>${tr("Nature")}<select id="f-nature" class="${u("nature")}">${options(natureList(), p.nature, tr("Unknown"))}</select></label><label>${tr("Level")}<input id="f-level" inputmode="numeric" value="${p.level ?? ""}"></label></div>
-   <label>${tr("Ability")}<select id="f-ability" class="${u("ability")}"></select></label>
-   <fieldset><legend>${tr("Moves")}</legend><div class="grid2" style="gap:6px">${moves.map((m, i) => `<input class="f-move ${u("moves")}" list="dl-moves" value="${esc(N.mv(m))}" aria-label="${tr("Move {0}", i + 1)}" autocomplete="off">`).join("")}</div></fieldset>
+   <div class="grid3"><label>${tr("Gender")}<select id="f-gender"></select></label><label>${tr("Nature")}<select id="f-nature">${options(natureList(), p.nature, tr("Unknown"))}</select></label><label>${tr("Level")}<input id="f-level" inputmode="numeric" value="${p.level ?? ""}"></label></div>
+   <label>${tr("Ability")}<select id="f-ability"></select></label>
+   <fieldset><legend>${tr("Moves")}</legend><div class="grid2" style="gap:6px">${moves.map((m, i) => `<input class="f-move" list="dl-moves" value="${esc(N.mv(m))}" aria-label="${tr("Move {0}", i + 1)}" autocomplete="off">`).join("")}</div></fieldset>
    <label>${tr("Raids")}<select id="f-raider">${options([["physical", tr("Raid ready, physical")], ["special", tr("Raid ready, special")], ["support", tr("Raid ready, support")], ["no", tr("Not for raids")]], p.raider, tr("Automatic: goes by IVs, nature, ability and moves"))}</select></label>
    <label>${tr("Original Trainer (OT)")}<input id="f-ot" maxlength="40" value="${esc(p.ot)}" autocomplete="off" placeholder="${tr("Not known. The game's export fills this in")}"></label>
    <div class="row" style="gap:10px 18px;flex-wrap:wrap">${[["hidden", tr("Hidden Ability unlocked")], ["shiny", tr("Shiny")], ["alpha", tr("Alpha")], ["costume", tr("Wearing a costume")], ["keep", tr("Keep: never use for breeding")], ["stock", tr("OK to breed away, even if it's a raid or trained Pokémon")]].map(([k, t]) => `<label class="check"><input type="checkbox" id="f-${k}" ${p[k] ? "checked" : ""}>${t}</label>`).join("")}</div>
@@ -542,7 +541,7 @@ function form(p = {}, o = {}) {
   $("form", dlg).onsubmit = async e => { e.preventDefault();
     const num = v => v.trim() === "" ? null : Number(v), ab = $("#f-ability").value;
     const d = { ...p, species: findName($("#f-species").value), account_id: +$("#f-acc").value, ivs: ivs.map(x => num(x.value)), gender: $("#f-gender").value, nature: $("#f-nature").value, level: num($("#f-level").value), ability: ab, hidden: $("#f-hidden").checked, evs: $$(".f-ev", dlg).map(x => num(x.value) || 0), moves: $$(".f-move", dlg).map(m => N.back("moves", m.value, ref.moves) || m.value.trim()).filter(Boolean), shiny: $("#f-shiny").checked, alpha: $("#f-alpha").checked, costume: $("#f-costume").checked, keep: $("#f-keep").checked, stock: $("#f-stock").checked, raider: $("#f-raider").value, ot: $("#f-ot").value };
-    try { if (o.save) { o.save(d); return; } state = await api("pokemon", { pokemon: d, id: o.id, consumes: o.consumes }); dlg.close(); toast(tr("Saved")); lastPlan = null; o.done ? o.done() : boxView(); } catch (x) { $("#err").textContent = x.message; } };
+    try { state = await api("pokemon", { pokemon: d, id: o.id, consumes: o.consumes }); dlg.close(); toast(tr("Saved")); lastPlan = null; o.done ? o.done() : boxView(); } catch (x) { $("#err").textContent = x.message; } };
   if ($("#showdown")) $("#showdown").onclick = () => navigator.clipboard.writeText(showdown(state.pokemon.find(x => x.id === o.id))).then(() => toast(tr("Copied. Paste it into Showdown or PokePaste")), () => toast(tr("Couldn't copy")));
   if ($("#del")) $("#del").onclick = () => ask(tr("Delete {0}?", N.sp(p.species)), tr("This removes it from this app. Nothing changes in the game."), tr("Delete"), async () => { state = await api("delete-pokemon", { id: o.id }); lastPlan = null; boxView(); });
 }
@@ -586,34 +585,10 @@ function importer() {
     setTimeout(check, 2000); };
   check();
 }
-const SCANNER = false;       // version 1.0 read screen recordings; the code still works, but the export is exact
 async function take(files) {
   if (!files.length) return;
   const dump = files.find(f => /\.zip$/i.test(f.name)); if (dump) return takeExport(dump, +$("#i-acc").value);
-  if (!SCANNER) { $("#err").textContent = "That isn't dump.zip. Follow the steps above to make it."; return; }
-  const acc = +$("#i-acc").value, found = [], failed = [], missed = [];
-  dlg.oncancel = e => e.preventDefault();
-  open_(`<div class="stack"><div class="row between"><h2>Reading your Pokémon…</h2><b id="seen" role="status"></b></div><progress id="pg"></progress><p class="muted" id="pt">Opening files. The very first import takes a little longer.</p>
-   <div class="live" id="live" hidden><figure id="film"><figcaption>Your recording</figcaption><video muted playsinline></video></figure><figure><figcaption>What it's reading</figcaption><div class="scan"><img alt=""><div></div></div></figure><div><p class="small muted" style="margin:0 0 6px">What it read</p><div id="read"></div></div></div><div class="caught" id="caught" aria-hidden="true"></div></div>`, true);
-  for (const f of files) {
-    try {
-      if (f.type.startsWith("image/")) { const r = await api("read-screenshot", f); r.found ? found.push({ ...r, frames: 0, shot: URL.createObjectURL(f) }) : failed.push(`${f.name}: no Pokémon panel found`); continue; }
-      let j = await api("read-recording", f); watch(f);
-      while (!j.result && !j.error) { await new Promise(r => setTimeout(r, 200)); j = await api("job/" + j.id); watch(f, j); if (j.of) { $("#pg").max = j.of; $("#pg").value = j.at; $("#pt").textContent = `Read ${Math.round(j.at)} of ${Math.round(j.of)} seconds of ${f.name}`; } }
-      if (j.error) throw new Error(j.error);
-      if (!j.result.length) failed.push(`${f.name}: no Pokémon panels found`);
-      j.result.forEach(r => found.push({ ...r, shot: `/api/job/${j.id}/${r.frame}` })); missed.push(...j.missed);
-    } catch (e) { failed.push(`${f.name}: ${e.message}`); }
-    if (watch.url) { URL.revokeObjectURL(watch.url); watch.url = null; }
-  }
-  dlg.oncancel = null;
-  if (!found.length) { importer(); $("#err").textContent = failed.join(" "); return; }
-  // Count copies, so a second identical twin isn't mistaken for one that's already saved.
-  const id = d => [d.species, d.nature, d.ivs.join()].join(), have = {}; state.pokemon.filter(p => p.account_id === acc).forEach(p => have[id(p)] = (have[id(p)] || 0) + 1);
-  // Characters on one game account share the Account Box, so its Pokémon may already be listed under another name.
-  const elsewhere = {}; state.pokemon.filter(p => p.account_id !== acc).forEach(p => elsewhere[id(p)] = p.account_id);
-  found.forEach(r => { r.dup = have[id(r.draft)]-- > 0; r.shared = !r.dup && /^Account Box/.test(r.box || "") ? elsewhere[id(r.draft)] : null; r.on = !r.dup && !r.shared; });
-  review(found, acc, failed, missed);
+  $("#err").textContent = tr("That isn't dump.zip. Follow the steps above to make it.");
 }
 /* The game's export: exact, so there's nothing to check. What's already in the list is brought up to date instead of added again. */
 async function takeExport(f, acc) {
@@ -664,38 +639,6 @@ async function takeExport(f, acc) {
   $$("[data-new]").forEach(b => b.onchange = () => { list[+b.dataset.new].on = b.checked; });
   $("#save").onclick = async () => { $("#save").disabled = true; try { state = await api("import-export", { account_id: acc, ot: $("#own")?.value, gone: $("#gone")?.checked ? gone.map(p => p.id) : [], pokemon: list.filter(x => x.p || x.on).map(x => ({ ...x.d, id: x.p?.id })) }); dlg.close(); toast(tr("Saved")); lastPlan = null; filter.account = String(acc); boxView(); } catch (e) { $("#err").textContent = e.message; $("#save").disabled = false; } };
 }
-/* Shows the reading as it happens: the recording, the panel with every line found in it, and what that says. */
-function watch(f, j) {
-  if (!j) { const v = $("#film video"); watch.url = URL.createObjectURL(f); watch.frame = null; watch.top = 0; $("#film").hidden = false; $("#caught").innerHTML = "";
-    v.onerror = () => { $("#film").hidden = true; }; v.src = watch.url; return; }        // some recordings can be read but not played here
-  const n = j.now, v = $("#film video"); if (!n) return;
-  $("#live").hidden = false; $("#seen").textContent = `${j.seen} found so far`;
-  if (v.readyState && !v.seeking) v.currentTime = n.at + 0.05;
-  if (watch.frame === n.frame) return;
-  watch.frame = n.frame; const p = n.draft, img = new Image(), src = `/api/job/${j.id}/${n.frame}`;
-  img.onload = () => { if (watch.frame !== n.frame || !$("#live")) return; $(".scan img").src = src; $(".scan div").innerHTML = n.marks.map(([x, y, w, h]) => `<i style="left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%"></i>`).join(""); };
-  img.src = src;
-  $("#read").innerHTML = `<div class="who row">${face(p.species, "", p.shiny, p.costume)}<div><span class="name">${esc(N.sp(p.species))}</span> ${sex(p.gender)} ${p.alpha ? MARK : ""}${p.shiny ? STAR : ""}<div class="small muted">Level ${p.level ?? "?"}${n.box ? ` · ${esc(n.box)}` : ""}</div></div></div>${strip(p.ivs, is31, true)}
-    <p class="small"><b>${esc(p.nature || "Nature?")}</b> · ${esc(p.ability || "Ability?")} ${p.hidden ? GEM : ""}</p><p class="small muted">${esc(p.moves.join(", "))}</p>${n.unsure.length ? `<span class="chip item">Check ${esc(n.unsure.join(", "))}</span>` : ""}`;
-  $("#caught").insertAdjacentHTML("afterbegin", j.last.filter(m => m.id > watch.top).reverse().map(m => face(m.species, "s", m.shiny, m.costume)).join("")); watch.top = j.seen;
-  while ($("#caught").children.length > 40) $("#caught").lastChild.remove();
-}
-function review(found, acc, failed, missed) {
-  const draw = () => {
-    const n = found.filter(r => r.on).length, bad = found.filter(r => r.on && r.unsure.length).length;
-    open_(`<div class="stack"><h2>Check these ${found.length} Pokémon</h2><p>Compare them with the game before saving. A wrong IV makes a plan that won't work.${bad ? ` <b>${bad} need${bad === 1 ? "s" : ""} something filled in.</b>` : ""}</p>${failed.length ? `<p class="error">${esc(failed.join(" "))}</p>` : ""}${missed.length ? `<p class="error">Skipped ${missed.length}, so record these again: ${esc(missed.map(m => `${m.box} ${m.slot}`).join("; "))}</p>` : ""}
-     <div class="scroll" style="max-height:55vh"><table><tbody>${found.map((r, i) => `<tr class="${r.on ? "" : "off"}"><td><input type="checkbox" data-on="${i}" ${r.on ? "checked" : ""} aria-label="Include ${esc(N.sp(r.draft.species))}"></td><td>${face(r.draft.species, "s", r.draft.shiny, r.draft.costume)}</td><td><span class="name">${esc(r.draft.species || "Unknown")}</span> ${sex(r.draft.gender)} <span class="small muted">Lv ${r.draft.level ?? "?"}${r.draft.alpha ? " · Alpha" : ""}${r.draft.shiny ? " · Shiny" : ""}${r.box ? ` · ${esc(r.box)}, ${esc(r.slot)}` : ""}</span></td><td>${strip(r.draft.ivs, is31)}</td><td>${esc(N.nt(r.draft.nature))}</td><td>${esc(N.ab(r.draft.ability))}</td><td class="small">${esc(r.draft.moves.join(", "))}</td>
-     <td class="small">${r.dup ? "Already in your list" : r.shared ? `Shared Account Box, already under ${esc(account(r.shared))}` : r.unsure.length ? `<span class="chip item">Check ${esc(r.unsure.join(", "))}</span>` : r.frames === 1 ? "Seen briefly" : ""}</td><td><button class="btn link" data-fix="${i}">Edit</button> <button class="btn link" data-see="${i}">See image</button></td></tr>`).join("")}</tbody></table></div>
-     <p class="small muted">Shiny and Alpha are read from the game. Use Edit to tick Keep on any you never want used for breeding.</p>
-     <p class="error" id="err"></p><div class="row"><button class="btn" data-close>Discard</button><button class="btn go" id="save" ${n ? "" : "disabled"}>Save ${n} to ${esc(account(acc))}</button></div></div>`, true);
-    $$("[data-on]").forEach(b => b.onchange = () => { found[+b.dataset.on].on = b.checked; draw(); });
-    $$("[data-fix]").forEach(b => b.onclick = () => { const r = found[+b.dataset.fix]; form({ ...r.draft, account_id: acc }, { title: "Correct this Pokémon", unsure: r.unsure, save: d => { r.draft = d; r.unsure = []; r.on = true; draw(); } }); $("[data-close]", dlg).onclick = draw; });
-    $$("[data-see]").forEach(b => b.onclick = () => { const r = found[+b.dataset.see]; open_(`<div class="stack"><h2>${esc(N.sp(r.draft.species))}</h2><img src="${esc(r.shot)}" alt="The frame this was read from" style="max-width:100%;border-radius:8px"><div>${strip(r.draft.ivs, is31, true)}</div><button class="btn" id="back">Back to the list</button></div>`, true); $("#back").onclick = draw; });
-    $("#save").onclick = async () => { try { state = await api("pokemon-batch", { account_id: acc, pokemon: found.filter(r => r.on).map(r => r.draft) }); dlg.close(); toast("Saved"); lastPlan = null; filter.account = String(acc); boxView(); } catch (e) { $("#err").textContent = e.message; } };
-  };
-  draw();
-}
-
 /* ----------------------------------------------------------------- start */
 $$("[data-tr]").forEach(el => { el.textContent = tr(el.textContent); });
 $("#lang").innerHTML = options(Object.entries(LANGS), LANG); $("#lang").setAttribute("aria-label", tr("Language"));

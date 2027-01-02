@@ -1,4 +1,4 @@
-# Tries the released apps, and the scanner on different kinds of recordings. Start it by hand on the Actions page.
+# Tries the released apps on every kind of computer. Start it by hand on the Actions page.
 name: Try everything
 on:
   push:
@@ -10,60 +10,6 @@ env: { PYTHONIOENCODING: utf-8, GH_TOKEN: "${{ github.token }}" }
 defaults:
   run: { shell: bash }
 jobs:
-  recordings:       # the video scanner of version 1.0 is out of the app, so it's only tried by hand
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
-      - run: bash tools/recordings.sh recordings
-      - uses: actions/upload-artifact@v4
-        with: { name: recordings, path: recordings }
-  windows-scanner:
-    needs: recordings
-    strategy:
-      fail-fast: false
-      matrix:
-        video: [gamebar-1080p.mp4, small-window.mp4, big-4k.mp4, thirty-fps.mp4, blurry.mp4, washed-out.mp4, obs.mkv, moved-window.mp4]
-    runs-on: windows-latest
-    steps:
-      - &code
-        uses: actions/checkout@v4
-      - &python
-        uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - &get
-        uses: actions/download-artifact@v4
-        with: { name: recordings, path: recordings }
-      - run: dotnet build app/windows/ocr.csproj -c Release -o build/reader
-      - &parts
-        name: Turn on video and text reading
-        shell: pwsh
-        run: |
-          if (Get-Command Install-WindowsFeature -ErrorAction SilentlyContinue) { Install-WindowsFeature Server-Media-Foundation | Out-Null }
-          Get-WindowsCapability -Online -Name "Language.OCR*en-US*" | Where-Object State -ne Installed | Add-WindowsCapability -Online | Out-Null
-      - run: python tools/check_reader.py build/reader/ocr.exe out "recordings/${{ matrix.video }}"
-        env: { BREEDER_DEBUG: "1" }
-      - &keep
-        if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: "${{ runner.os }}-${{ matrix.video }}", path: out/shots.txt }
-  mac-scanner:
-    needs: recordings
-    strategy:
-      fail-fast: false
-      matrix:
-        video: [gamebar-1080p.mp4, small-window.mp4, big-4k.mp4, thirty-fps.mp4, blurry.mp4, washed-out.mp4, moved-window.mp4]
-        os: [macos-15]
-        include: [{ video: gamebar-1080p.mp4, os: macos-26 }]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - *code
-      - *python
-      - *get
-      - run: python -c "from app.screenshot import tool; print(tool())"
-      - run: python tools/check_reader.py build/ocr out "recordings/${{ matrix.video }}"
-      - *keep
   windows-app:
     strategy:
       fail-fast: false
@@ -71,9 +17,11 @@ jobs:
         os: [windows-2022, windows-2025, windows-11-arm]
     runs-on: ${{ matrix.os }}
     steps:
-      - *code
-      - *python
-      - *parts
+      - &code
+        uses: actions/checkout@v4
+      - &python
+        uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
       - run: python -m unittest discover tests
       - name: Find PokeMMO in an unusual folder
         shell: pwsh

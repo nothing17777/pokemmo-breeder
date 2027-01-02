@@ -1,18 +1,26 @@
-"""Uses the open app like a person would: adds the sample recording, saves it, edits, deletes, looks for breeds.
+"""Uses the open app like a person would: adds a game export, saves it, deletes one, looks for breeds.
 
 python tools/try_app.py import      then close and open the app, and
 python tools/try_app.py still-there
 Only for a test computer: it adds a character to that app's list.
 """
+import io
 import json
+import shutil
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
+from pathlib import Path
 
-from check_reader import SAMPLE, compare
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.desktop import running
 from app.reference import Reference
+from app.store import Store
+
+FIELDS = ("species", "level", "gender", "nature", "ability", "ivs", "evs", "moves", "hidden", "alpha", "shiny")
 
 for _ in range(120):
     url = running()
@@ -42,28 +50,23 @@ state = api("state")
 if sys.argv[1] == "still-there":
     ok("the list is still there after closing the app (%d)" % len(state["pokemon"]), len(state["pokemon"]) == 371)
     sys.exit()
-ok("starts with an empty list and a working scanner", not state["pokemon"] and state["reader"])
-ref, start = Reference(), time.time()
-bad = api("read-recording", b"this is not a video" * 100)
-while not bad.get("error") and bad.get("result") is None:
-    time.sleep(0.3)
-    bad = api("job/" + bad["id"])
-ok("explains a file that isn't a video: %s" % bad["error"], bad["error"])
-job = api("read-recording", SAMPLE.read_bytes())
-while job.get("result") is None:
-    ok("still reading", not job.get("error")) if job.get("error") else time.sleep(1)
-    job = api("job/" + job["id"])
-found = job["result"]
-compare(found, job["missed"], ref, start)
-with urllib.request.urlopen("%s/api/job/%s/%s" % (url, job["id"], found[0]["frame"])) as r:
-    picture = r.read()
-ok("shows the picture a Pokemon was read from", picture[:4] == b"\x89PNG")
-one = api("read-screenshot", picture)
-ok("reads one screenshot: %s" % one["draft"]["species"], one["draft"]["species"] == found[0]["draft"]["species"])
-# One picture has less to go on than a recording, so a different IV is fine as long as it's flagged.
-ok("same IVs from one picture, or flagged: %s %s" % (one["draft"]["ivs"], one.get("unsure")), one["draft"]["ivs"] == found[0]["draft"]["ivs"] or one.get("unsure"))
+ok("starts with an empty list", not state["pokemon"])
+bad = api("read-export", b"this is not an export" * 100)
+ok("explains a file that isn't an export: %s" % bad.get("error"), bad.get("error"))
+with tempfile.TemporaryDirectory() as d:       # a copy: opening an older list upgrades the file
+    truth = Store(shutil.copy(Path(__file__).resolve().parent.parent / "tests/sample-list.sqlite", d), Reference()).pokemon()
+row = lambda i, p: {"object_id": str(i), "species_name": p["species"], "gender": {"M": 0, "F": 1}.get(p["gender"], -1), "level": p["level"], "nature_name": p["nature"],
+                    "ability_name": p["ability"], "hidden_ability": bool(p["hidden"]), "ivs": "/".join(map(str, p["ivs"])), "evs": "/".join(map(str, p["evs"] or [0] * 6)), "ot": "Test",
+                    "alpha": bool(p["alpha"]), "shiny": bool(p["shiny"]), "secret_shiny": False, "moves": [{"move_name": m} for m in p["moves"]]}
+dump = io.BytesIO()
+with zipfile.ZipFile(dump, "w") as z:
+    z.writestr("data/monsters.json", json.dumps({"pc": [row(i, p) for i, p in enumerate(truth)]}))
+start, read = time.time(), api("read-export", dump.getvalue())
+same = lambda p: [(p[f] or [0] * 6) if f == "evs" else bool(p[f]) if f in ("hidden", "alpha", "shiny") else p[f] for f in FIELDS]
+wrong = [(p["species"], f["species"]) for p, f in zip(truth, read.get("found", [])) if same(p) != same(f)]
+ok("reads all %d exactly in %.1f seconds %s" % (len(truth), time.time() - start, wrong[:5] or read.get("error") or read["skipped"]), len(read.get("found", [])) == len(truth) == 372 and not wrong and not read["skipped"])
 account = (state["accounts"] or api("account", {"name": "Test"})["accounts"])[0]["id"]
-state = api("pokemon-batch", {"account_id": account, "pokemon": [f["draft"] for f in found]})
+state = api("import-export", {"account_id": account, "ot": "Test", "pokemon": read["found"]})
 ok("saves all 372", len(state["pokemon"]) == 372)
 state = api("delete-pokemon", {"id": state["pokemon"][0]["id"]})
 ok("deletes one", len(state["pokemon"]) == 371)

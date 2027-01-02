@@ -105,12 +105,9 @@ def check():
         assert plan["breeds"] == 1 and not plan["buys"], plan
         rows = json.loads(ask("/api/sweep", {}))["rows"]
         assert rows and rows[0]["count"] == 2, rows
-        reader = "not on this system"
-        if server.screenshot.READER:
-            reader = "missing" if not server.screenshot.tool().exists() else "included"
         web.shutdown()
         web.server_close()
-    print("OK: version %s, page, %d languages, saving, planning and search work. Reader: %s." % (places.VERSION or "not set", len(codes), reader))
+    print("OK: version %s, page, %d languages, saving, planning and search work." % (places.VERSION or "not set", len(codes)))
 
 
 def main():

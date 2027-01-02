@@ -29,7 +29,6 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r packaging/requirements.txt
-      - run: dotnet build app/windows/ocr.csproj -c Release -o build/reader
       - run: python -m PyInstaller --noconfirm packaging/breeder.spec
       - run: '& "dist/PokeMMO Breeder/breeder-worker.exe" --check'
       - name: Make the installer
@@ -94,14 +93,6 @@ jobs:
           Start-Sleep 5
           Write-Output "Opened again by the installer, version $((Wait-App).version)"
           Close-App
-      # GitHub's machines run Windows Server, which leaves these out. Windows 10 and 11 have them.
-      - name: Read the sample recording with the installed app's scanner
-        run: |
-          Install-WindowsFeature Server-Media-Foundation | Out-Null
-          Get-WindowsCapability -Online -Name "Language.OCR*en-US*" | Where-Object State -ne Installed | Add-WindowsCapability -Online | Out-Null
-          python tools/check_reader.py "$env:LOCALAPPDATA\Programs\PokeMMO Breeder\_internal\reader\ocr.exe" out
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-        env: { PYTHONIOENCODING: utf-8 }
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: dist/PokeMMO-Breeder-Windows.exe, if-no-files-found: error }
       - uses: actions/upload-artifact@v4

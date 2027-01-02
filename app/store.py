@@ -186,20 +186,6 @@ class Store:
                 ",".join(FIELDS), ",".join("?" * len(FIELDS))), values).lastrowid
         return self.run(write)
 
-    def save_many(self, account_id, mons):
-        """All of them or none, so a bad row can't leave half a box behind."""
-        rows = []
-        for i, d in enumerate(mons, 1):
-            try:
-                rows.append(self.clean(dict(d, account_id=account_id)))
-            except ValueError as e:
-                raise ValueError("Row %d (%s): %s" % (i, d.get("species") or "unnamed", e))
-        try:
-            self.run(lambda c: c.executemany("INSERT INTO pokemon(%s) VALUES (%s)" % (
-                ",".join(FIELDS), ",".join("?" * len(FIELDS))), [[r[f] for f in FIELDS] for r in rows]))
-        except sqlite3.IntegrityError:
-            raise ValueError("Choose which account these are on.")
-
     def save_export(self, account_id, mons, ot=None, gone=()):
         """From the game's export. One with an id is already in the list: it gets the game's details, and keeps the player's own marks and notes."""
         rows = []

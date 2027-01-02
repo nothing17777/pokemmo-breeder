@@ -519,6 +519,7 @@ window.WORDS = {
   "Open the folder": "Apri la cartella",
   "Drag <b>dump.zip</b> from that window onto this box.": "Trascina <b>dump.zip</b> da quella finestra in questo riquadro.",
   "Drop dump.zip here": "Rilascia qui dump.zip",
+  "That isn't dump.zip. Follow the steps above to make it.": "Questo non è dump.zip. Segui i passaggi qui sopra per crearlo.",
   "Choose file": "Scegli file",
   "<b>More than one character?</b> Import each one here before you run the utility on the next, because the game replaces the file every time. Your other accounts stay as they are in this app. Import again any time to bring your list up to date. Everything is read on this computer.": "<b>Più di un personaggio?</b> Importa ognuno qui prima di eseguire l'utilità sul successivo, perché il gioco sostituisce il file ogni volta. Gli altri tuoi account restano come sono in questa app. Importa di nuovo quando vuoi per aggiornare la tua lista. Tutto viene letto su questo computer.",
   "Opened. dump.zip is picked out for you.": "Aperta. dump.zip è già selezionato.",

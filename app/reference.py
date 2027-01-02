@@ -26,12 +26,7 @@ GROW = {"Tyrogue": "Level 20. Attack above Defense makes Hitmonlee, below makes 
 SIBLING_MOTHER = {32: 29, 313: 314}
 
 
-# Cyrillic letters the text reader mixes up with the Latin ones they look like.
-LOOKALIKE = str.maketrans("АВЕЅІКМНОРСТХаеорсухіѕј", "ABESIKMHOPCTXaeopcyxisj")
-
-
 def key(text):
-    text = text.translate(LOOKALIKE)
     text = text.replace("♀", "f").replace("♂", "m")
     text = unicodedata.normalize("NFKD", text)
     return re.sub(r"[^a-z0-9]", "", text.lower())
@@ -83,18 +78,6 @@ def support(p):
     if p.get("raider") in ("support", "no"):
         return p["raider"] == "support"
     return p.get("ability") == "Prankster" or (p.get("level") or 0) >= 60 and len(SETUP & set(p["moves"])) >= 2
-
-
-def final_stats(s, level, nature, ivs, evs):
-    """The six stats the game shows for a Pokemon."""
-    up, down = NATURES[nature]
-    out = []
-    for i, (st, base) in enumerate(zip(STATS, s["stats"])):
-        x = (2 * base + ivs[i] + evs[i] // 4) * level // 100
-        out.append(x + level + 10 if i == 0 else (x + 5) * (110 if st == up else 90 if st == down else 100) // 100)
-    if s["name"] == "Shedinja":
-        out[0] = 1
-    return out
 
 
 def gift(p):

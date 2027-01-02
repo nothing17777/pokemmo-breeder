@@ -16,10 +16,7 @@ data += [(str(root / "build" / "version.txt"), ".")]
 if os.environ.get("BREEDER_RAIDS"):         # this copy has teams of its own, so it never swaps itself for a release
     (root / "build" / "own-copy").write_text("")
     data += [(str(root / "build" / "own-copy"), ".")]
-if win:       # the scanner: dotnet build app/windows/ocr.csproj -c Release -o build/reader
-    data += [(str(f), "reader") for f in (root / "build" / "reader").iterdir() if f.suffix in (".exe", ".dll", ".config")]
-extra = [] if win else [(str(root / "build" / "ocr"), ".")]
-a = Analysis([str(root / "packaging" / "breeder.py")], pathex=[str(root)], datas=data, binaries=extra,
+a = Analysis([str(root / "packaging" / "breeder.py")], pathex=[str(root)], datas=data, 
              excludes=["tkinter", "unittest", "pydoc", "test"])
 pyz = PYZ(a.pure)
 icon = str(root / "packaging" / "icon.ico") if win else None

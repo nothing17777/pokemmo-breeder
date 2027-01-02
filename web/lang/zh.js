@@ -519,6 +519,7 @@ window.WORDS = {
   "Open the folder": "打开文件夹",
   "Drag <b>dump.zip</b> from that window onto this box.": "把那个窗口里的 <b>dump.zip</b> 拖到这个框里。",
   "Drop dump.zip here": "把 dump.zip 拖到这里",
+  "That isn't dump.zip. Follow the steps above to make it.": "这不是 dump.zip。请按照上面的步骤生成它。",
   "Choose file": "选择文件",
   "<b>More than one character?</b> Import each one here before you run the utility on the next, because the game replaces the file every time. Your other accounts stay as they are in this app. Import again any time to bring your list up to date. Everything is read on this computer.": "<b>不止一个角色？</b>每个角色都要先在这里导入，再去下一个角色运行工具，因为游戏每次都会覆盖这个文件。你的其他账号在本应用里保持不变。随时可以重新导入来更新列表。所有内容都只在这台电脑上读取。",
   "Opened. dump.zip is picked out for you.": "已打开。dump.zip 已经帮你选中了。",

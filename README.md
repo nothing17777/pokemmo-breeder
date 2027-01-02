@@ -67,15 +67,15 @@ The planner never returns a plan that breaks these rules, but it can occasionall
 
 ## Version 1.0: the video scanner
 
-Version 1.0 read your Pokémon from a screen recording of your PC boxes. It got every detail right on 96.6% of 2,554 Pokémon the first time. The game's export is exact, so the scanner is no longer in the app. Its code is still here (`SCANNER` in `web/app.js` turns it back on).
+Version 1.0 read your Pokémon from a screen recording of your PC boxes. It got every detail right on 96.6% of 2,554 Pokémon the first time. The game's export is exact, so the scanner is gone. Its code is in the history, up to version 2.0.0.
 
 ## Code
 
-`app/planner.py` search and odds · `app/overview.py` the What can I breed? search · `app/screenshot.py`, `app/recording.py`, `app/ocr.swift` (Mac), `app/windows/ocr.cs` (Windows) import from recordings · `app/export.py` import from the game's export · `app/game.py` finds PokeMMO · `app/shiny.py` and `app/hunt.py` the Shiny tab · `app/store.py` database · `app/server.py` web server · `web/` interface · `tools/build_reference.py` rebuilds `data/reference.json` · `web/lang/` translations (`tools/build_languages.py` makes the name lists) · `site/` the website, with a demo that runs the same planner in the browser (`tools/build_demo.py`)
+`app/planner.py` search and odds · `app/overview.py` the What can I breed? search · `app/export.py` import from the game's export · `app/game.py` finds PokeMMO · `app/shiny.py` and `app/hunt.py` the Shiny tab · `app/store.py` database · `app/server.py` web server · `web/` interface · `tools/build_reference.py` rebuilds `data/reference.json` · `web/lang/` translations (`tools/build_languages.py` makes the name lists) · `site/` the website, with a demo that runs the same planner in the browser (`tools/build_demo.py`)
 
-**Run it from the code:** `python3 -m app.server` (Python 3.9 or newer, nothing to pip install). Importing also needs Apple's command line tools on a Mac, or `dotnet build app/windows/ocr.csproj -c Release -o build/reader` on Windows. Your list is then in `data/my-pokemon.db`.
+**Run it from the code:** `python3 -m app.server` (Python 3.9 or newer, nothing to pip install). Your list is then in `data/my-pokemon.db`.
 
-**Build the app:** `pip install -r packaging/requirements.txt`, then `packaging/mac/build.sh 1.0.0` on a Mac or, on Windows, the `dotnet build` line above and `python -m PyInstaller packaging/breeder.spec`, then `iscc packaging\windows.iss` ([Inno Setup](https://jrsoftware.org/isinfo.php)) for the installer. Pushing a tag like `v1.0.0` makes GitHub build every version and publish them.
+**Build the app:** `pip install -r packaging/requirements.txt`, then `packaging/mac/build.sh 1.0.0` on a Mac or, on Windows, `python -m PyInstaller packaging/breeder.spec`, then `iscc packaging\windows.iss` ([Inno Setup](https://jrsoftware.org/isinfo.php)) for the installer. Pushing a tag like `v1.0.0` makes GitHub build every version and publish them.
 
 Tests: `python3 -m unittest discover tests` (set `SEED=n` for other random boxes)
 

@@ -62,7 +62,7 @@ if __name__ == "__main__":
     print(len(jobs), "plans", flush=True)
     with multiprocessing.Pool(max(2, multiprocessing.cpu_count() // 2), begin, (found,)) as pool:
         plans = dict(pool.imap_unordered(plan, jobs))
-    first = {"reference": server.reference(), "state": dict(app.state(), reader=False, imports=False), "sweeps": sweeps, "plans": plans}
+    first = {"reference": server.reference(), "state": dict(app.state(), imports=False), "sweeps": sweeps, "plans": plans}
     for name, data in (("first.json", first), ("found.json", list(found.items()))):
         (OUT / name).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
         print(name, (OUT / name).stat().st_size // 1024, "KB")

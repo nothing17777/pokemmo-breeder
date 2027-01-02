@@ -16,8 +16,7 @@ def load(path):
 
 def screen_texts():
     js = (ROOT / "web/app.js").read_text(encoding="utf-8")
-    a, b = js.index("/* Shows the reading as it happens"), js.index("/* ----------------------------------------------------------------- start")
-    js = js[:a] + js[b:] + (ROOT / "web/lang.js").read_text(encoding="utf-8") + (ROOT / "web/sync.js").read_text(encoding="utf-8")      # the old scanner's screens stay English
+    js = js + (ROOT / "web/lang.js").read_text(encoding="utf-8") + (ROOT / "web/sync.js").read_text(encoding="utf-8")
     found = [json.loads('"%s"' % t) for t in re.findall(r"\btr\(" + TEXT, js)]
     for m in re.finditer(r"\btrn\([^\"]*?" + TEXT + ", " + TEXT, js):
         found += [json.loads('"%s"' % t) for t in m.groups()]
